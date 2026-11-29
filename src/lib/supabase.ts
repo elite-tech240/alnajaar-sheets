@@ -18,6 +18,6 @@ export function browserClient(): SupabaseClient {
 
 export function imageUrl(path: string | null | undefined): string | null {
   if (!path) return null;
-  if (path.startsWith("http")) return path;
+  if (path.startsWith("http") || path.startsWith("/")) return path;
   return `${url}/storage/v1/object/public/product-images/${path}`;
 }

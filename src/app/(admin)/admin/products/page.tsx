@@ -63,7 +63,7 @@ function ProductsInner() {
     const { error } = await sb.from("products").delete().eq("id", p.id);
     setBusyId(null);
     if (error) return setListMsg(tr("مقدرناش نمسح المنتج.", "Couldn't delete the product."));
-    if (p.images?.length) await sb.storage.from("product-images").remove(p.images.filter((x) => !x.startsWith("http")));
+    if (p.images?.length) await sb.storage.from("product-images").remove(p.images.filter((x) => !x.startsWith("http") && !x.startsWith("/")));
     setProducts((ps) => ps.filter((x) => x.id !== p.id));
     if (draft?.id === p.id) setDraft(null);
   }
