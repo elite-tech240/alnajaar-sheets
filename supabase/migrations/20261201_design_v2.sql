@@ -1,6 +1,6 @@
 -- Alnajaar Sheets — design v2
 -- Adds what the new store and admin need. Everything is additive: no table or column is dropped.
--- Run once in the Supabase SQL editor (or via the Supabase CLI).
+-- Applied to the alnajaar-sheets project on 2026-12-01 as migration design_v2.
 -- Relies on the existing function public.is_admin() used by the current admin.
 
 -- ---------- Categories: sub-categories ----------
@@ -67,13 +67,13 @@ create or replace function public.place_order_v2(p_customer jsonb, p_items jsonb
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   res jsonb; o public.orders; chk jsonb := null; offers jsonb; cnt int;
-  bundle numeric := 0; coup numeric := 0; disc numeric; ship numeric; code text := null;
+  bundle numeric := 0; coup numeric := 0; disc numeric; ship numeric; v_code text := null;
 begin
   if exists (select 1 from public.customers c where c.phone = regexp_replace(p_customer->>'phone', '\s', '', 'g') and c.block_cod) then
     raise exception 'cod_blocked';
   end if;
   res := public.place_order(p_customer, p_items);
-  select * into o from public.orders where order_number = (res->>'order_number')::int;
+  select * into o from public.orders where order_number = (res->>'order_number')::bigint;
   select value into offers from public.store_settings where key = 'offers';
   select coalesce(sum(qty), 0) into cnt from public.order_items where order_id = o.id;
   if coalesce((offers->'bundle'->>'on')::boolean, false) and cnt >= coalesce((offers->'bundle'->>'min')::int, 999) then
@@ -84,16 +84,16 @@ begin
     chk := public.check_coupon(p_coupon, o.subtotal);
     if (chk->>'ok')::boolean then
       coup := (chk->>'discount')::numeric;
-      code := chk->>'code';
+      v_code := chk->>'code';
       if chk->>'kind' = 'free_ship' then ship := 0; end if;
-      update public.coupons set used = used + 1 where public.coupons.code = chk->>'code';
+      update public.coupons set used = used + 1 where public.coupons.code = v_code;
     end if;
   end if;
   if coalesce((offers->'freeShipOver'->>'on')::boolean, false) and o.subtotal >= coalesce((offers->'freeShipOver'->>'value')::numeric, 1e12) then
     ship := 0;
   end if;
   disc := greatest(bundle, coup);
-  update public.orders set coupon_code = code, discount = disc, shipping = ship, total = o.subtotal - disc + ship where id = o.id;
+  update public.orders set coupon_code = v_code, discount = disc, shipping = ship, total = o.subtotal - disc + ship where id = o.id;
   return res || jsonb_build_object('coupon', chk, 'discount', disc, 'shipping', ship, 'total', o.subtotal - disc + ship);
 end $$;
 grant execute on function public.place_order_v2(jsonb, jsonb, text) to anon, authenticated;
@@ -146,12 +146,12 @@ drop policy if exists "invites admin" on public.team_invites;
 create policy "invites admin" on public.team_invites for all using (public.is_admin()) with check (public.is_admin());
 
 -- ---------- Order tracking for customers (order number + phone) ----------
-create or replace function public.track_order(p_number int, p_phone text)
+create or replace function public.track_order(p_number bigint, p_phone text)
 returns jsonb language sql security definer set search_path = public as $$
   select to_jsonb(o) - 'email' || jsonb_build_object('items', coalesce((select jsonb_agg(to_jsonb(i)) from public.order_items i where i.order_id = o.id), '[]'::jsonb))
   from public.orders o where o.order_number = p_number and o.phone = regexp_replace(p_phone, '\s', '', 'g');
 $$;
-grant execute on function public.track_order(int, text) to anon, authenticated;
+grant execute on function public.track_order(bigint, text) to anon, authenticated;
 
 -- ---------- Newsletter / first-order discount sign-ups ----------
 create table if not exists public.subscribers (
