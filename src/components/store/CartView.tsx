@@ -264,7 +264,7 @@ export function CartView({ lang, products, offers, ratings }: { lang: Lang; prod
       {cross.length > 0 && (
         <section aria-labelledby="x-h" className={`${WRAP} flex flex-col gap-6 pt-14 md:pt-20`}>
           <h2 id="x-h" className={H2}>{t("بيشتروا معاه كتير", "Often bought together")}</h2>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6 md:gap-y-10">
             {cross.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}
           </div>
         </section>

@@ -33,7 +33,7 @@ export function BestSellers({ lang, products, tabs, ratings }: { lang: Lang; pro
           <button key={x.label} type="button" aria-pressed={tab === i} onClick={() => setTab(i)} className={`${CHIP(tab === i)} shrink-0`}>{x.label}</button>
         ))}
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-6">
+      <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6 md:gap-y-10">
         {list.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}
       </div>
       {list.length === 0 && <p className="mt-6 text-muted">{t("مفيش منتجات في القسم ده لسه.", "No products in this section yet.")}</p>}

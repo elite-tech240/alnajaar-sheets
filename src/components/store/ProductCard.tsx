@@ -95,7 +95,7 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
   }
 
   return (
-    <article className="flex h-full min-w-0 flex-col gap-3">
+    <article className="flex h-full min-w-0 flex-col gap-2.5">
       <div className="group relative aspect-square overflow-hidden rounded-[20px] bg-soft md:rounded-[28px]">
         <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           {img && <Image src={img} alt="" fill sizes={sizes} className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />}
@@ -121,34 +121,36 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
           </div>
         )}
       </div>
-      <div className="flex min-h-4 gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
-        {colors.slice(0, 5).map((c, i) => (
-          <button
-            key={c.color_hex}
-            type="button"
-            role="radio"
-            aria-checked={i === ci}
-            aria-label={lang === "ar" ? c.color_ar : c.color_en}
-            onClick={() => setCi(i)}
-            className="relative size-4 rounded-full border border-line before:absolute before:-inset-[14px] before:content-['']"
-            style={{ background: c.color_hex, boxShadow: i === ci ? "0 0 0 2px #fff, 0 0 0 3px #1C1C1C" : undefined }}
-          />
-        ))}
-      </div>
-      <Link href={href} title={name} className="block truncate text-base font-medium text-text md:text-[17px]">{name}</Link>
-      <RatingLine lang={lang} rating={rating} />
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5">
-        <span className="flex flex-wrap items-baseline gap-2">
-          <span className={`text-[17px] font-bold ${onSale ? "text-sale" : "text-text"}`}>{formatPrice(price, lang)}</span>
-          {onSale && <span className="text-sm text-muted line-through">{formatPrice(p.compare_price!, lang)}</span>}
-        </span>
+      <div className="flex flex-1 flex-col gap-1.5 px-0.5">
+        <Link href={href} title={name} className="block truncate text-[15px] font-semibold text-text md:text-base">{name}</Link>
+        <RatingLine lang={lang} rating={rating} />
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className={`text-base font-bold ${onSale ? "text-sale" : "text-text"}`}>{formatPrice(price, lang)}</span>
+            {onSale && <span className="text-[13px] text-muted line-through">{formatPrice(p.compare_price!, lang)}</span>}
+          </span>
+        <div className="flex flex-none gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
+          {colors.slice(0, 5).map((c, i) => (
+            <button
+              key={c.color_hex}
+              type="button"
+              role="radio"
+              aria-checked={i === ci}
+              aria-label={lang === "ar" ? c.color_ar : c.color_en}
+              onClick={() => setCi(i)}
+              className="relative size-3.5 rounded-full border border-line before:absolute before:-inset-[14px] before:content-['']"
+              style={{ background: c.color_hex, boxShadow: i === ci ? "0 0 0 2px #fff, 0 0 0 3px #1C1C1C" : undefined }}
+            />
+          ))}
+        </div>
+        </div>
         <button
           type="button"
           onClick={quick}
           aria-expanded={soldOut ? undefined : picking}
-          className={`min-h-11 rounded-full border-[1.5px] border-text px-4 text-sm font-semibold transition-colors ${picking ? "bg-text text-white" : "bg-transparent text-text hover:bg-soft"}`}
+          className={`mt-auto min-h-10 w-full rounded-full border-[1.5px] text-sm font-semibold transition-colors ${picking ? "border-text bg-text text-white" : "border-line bg-white text-text hover:border-text"}`}
         >
-          {soldOut ? t("نبّهني لما يرجع", "Notify me") : picking ? t("إلغاء", "Cancel") : t("+ إضافة", "+ Add")}
+          {soldOut ? t("نبّهني لما يرجع", "Notify me") : picking ? t("إلغاء", "Cancel") : t("+ إضافة للسلة", "+ Add to cart")}
         </button>
       </div>
     </article>

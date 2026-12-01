@@ -236,7 +236,7 @@ export function Listing({
 
       {list.length ? (
         <>
-          <div className={`mt-6 grid gap-x-3 gap-y-8 md:mt-8 md:grid-cols-3 md:gap-6 lg:grid-cols-4 ${cols === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+          <div className={`mt-6 grid gap-x-4 gap-y-8 md:mt-8 md:grid-cols-3 md:gap-x-6 md:gap-y-10 lg:grid-cols-4 ${cols === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
             {list.slice(0, shown).map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} sizes={cols === 1 ? "(min-width: 768px) 300px, 100vw" : undefined} />)}
           </div>
           <div className="mt-10 flex flex-col items-center gap-3">

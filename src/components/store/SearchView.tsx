@@ -161,7 +161,7 @@ export function SearchView({ lang, products, cats, ratings }: { lang: Lang; prod
             {popular.length > 0 && (
               <section aria-labelledby="pp-h" className="flex flex-col gap-6 pt-4">
                 <h2 id="pp-h" className={H2}>{t("الأكتر طلباً دلوقتي", "Popular right now")}</h2>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-6">{popular.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}</div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6 md:gap-y-10">{popular.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}</div>
               </section>
             )}
           </div>
@@ -184,7 +184,7 @@ export function SearchView({ lang, products, cats, ratings }: { lang: Lang; prod
                 {typeOptions.map((c) => <button key={c.slug} type="button" aria-pressed={type === c.slug} onClick={() => setType(c.slug)} className={`${CHIP(type === c.slug)} shrink-0`}>{c.name}</button>)}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-6">{shown.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}</div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6 md:gap-y-10">{shown.map((p) => <ProductCard key={p.id} product={p} lang={lang} rating={ratings[p.id]} />)}</div>
           </section>
         ) : (
           <div className="flex flex-col items-center gap-4 rounded-2xl bg-soft px-6 py-14 text-center">
