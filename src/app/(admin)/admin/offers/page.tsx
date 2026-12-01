@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/i18n";
 import type { Coupon } from "@/lib/types";
 import { DEFAULT_OFFERS, withDefaults, type AutoOffers, type OfferKind, type OfferRule } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, Empty, Field, inputCls, isMissingTable, Modal, PageHead, Pager, rowProps, SetupNotice, Skeleton, Switch, TextInput, uid, usePaged, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Confirm, Empty, Field, inputCls, isMissingTable, Modal, PageHead, Pager, rowProps, SetupNotice, Skeleton, Switch, Tabs, TextInput, uid, usePaged, useToast } from "@/components/admin/ui";
 
 type Draft = { id?: string; code: string; kind: Coupon["kind"]; value: string; min_total: string; starts_at: string; ends_at: string; max_uses: string; is_active: boolean };
 
@@ -139,7 +139,7 @@ export default function Offers() {
     <>
       <PageHead title={tr("العروض والكوبونات", "Offers & coupons")} actions={tab === "coupons" ? <button type="button" onClick={() => open()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("كوبون جديد", "New coupon")}</button> : undefined} />
       {missing && <SetupNotice tr={tr} />}
-      <div className="mb-4"><Chips label={tr("نوع العروض", "Offer type")} value={tab} onChange={setTab} items={[{ key: "coupons", label: tr("الكوبونات", "Coupons") }, { key: "auto", label: tr("العروض التلقائية", "Automatic offers") }]} /></div>
+      <Tabs label={tr("نوع العروض", "Offer type")} value={tab} onChange={setTab} items={[{ key: "coupons", label: tr("الكوبونات", "Coupons") }, { key: "auto", label: tr("العروض التلقائية", "Automatic offers") }]} />
 
       {tab === "coupons" ? (
         <Card className="!p-0 overflow-hidden">

@@ -103,7 +103,7 @@ export function SetupNotice({ tr }: { tr: (a: string, e: string) => string }) {
   );
 }
 
-export function SearchBox({ value, onChange, placeholder, label, count }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; count?: string }) {
+export function SearchBox({ value, onChange, placeholder, label, count, flat }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; count?: string; flat?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,7 +114,7 @@ export function SearchBox({ value, onChange, placeholder, label, count }: { valu
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div className="group relative flex h-12 min-w-0 flex-[1_1_260px] items-center gap-2 rounded-2xl border-[1.5px] border-line bg-white px-3.5 shadow-[0_1px_2px_rgba(22,33,42,0.04)] transition-colors focus-within:border-ink focus-within:shadow-[0_0_0_4px_rgba(22,33,42,0.06)] hover:border-line-2">
+    <div className={`group relative flex h-12 min-w-0 flex-[1_1_260px] items-center gap-2 rounded-xl border-[1.5px] px-3.5 transition-colors focus-within:border-ink focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(22,33,42,0.06)] ${flat ? "border-transparent bg-soft hover:border-line" : "border-line bg-white shadow-[0_1px_2px_rgba(22,33,42,0.04)] hover:border-line-2"}`}>
       <MagnifyingGlassIcon className="size-5 flex-none text-muted transition-colors group-focus-within:text-ink" />
       <input ref={ref} type="search" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && value) { e.stopPropagation(); onChange(""); } }} placeholder={placeholder} aria-label={label} className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-text placeholder:text-[#8A8A8A] focus:outline-none [&::-webkit-search-cancel-button]:hidden" />
       {value ? (
@@ -175,10 +175,10 @@ export function Select({ id, value, onChange, options, placeholder = "—", labe
   };
 
   return (
-    <div ref={wrap} className={`relative min-w-0 ${pill ? "w-auto" : "w-full"} ${className}`}>
+    <div ref={wrap} className={`relative min-w-0 ${pill ? "w-full sm:w-auto" : "w-full"} ${className}`}>
       <button ref={btnRef} id={id} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={lid} aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())} onKeyDown={(e) => { if (["ArrowDown", "ArrowUp"].includes(e.key) && !open) { e.preventDefault(); openList(); } }}
-        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] bg-white text-start text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[170px] rounded-2xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-line hover:border-line-2" : "border-line-2 hover:border-ink/40"}`}>
+        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] text-start ${pill ? "" : "bg-white"} text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[180px] rounded-xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink bg-white shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-transparent bg-soft hover:border-line focus-visible:bg-white" : "border-line-2 hover:border-ink/40"}`}>
         <span className={`min-w-0 flex-1 truncate ${cur ? "text-text" : "text-[#8A8A8A]"}`}>{cur ? (cur.indent && cur.group ? `${cur.group} › ${cur.label}` : cur.label) : placeholder}</span>
         {cur?.hint && !pill && <span className="hidden flex-none text-xs text-muted sm:inline">{cur.hint}</span>}
         <ChevronDownIcon className={`size-[18px] flex-none text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -258,6 +258,29 @@ export function rowProps(onOpen: () => void, label: string, extra = "") {
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } },
     className: `cursor-pointer transition-colors hover:bg-soft/70 focus-visible:bg-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${extra}`,
   };
+}
+
+/** Primary filter for a list: underline tabs with counts, sitting right under the page title. */
+export function Tabs<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      {items.map((x) => {
+        const on = value === x.key;
+        return (
+          <button key={x.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(x.key)} className={`relative inline-flex min-h-12 shrink-0 items-center gap-2 px-3.5 text-[15px] font-semibold transition-colors ${on ? "text-text" : "text-muted hover:text-text"}`}>
+            {x.label}
+            {x.count !== undefined && <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-5 ${on ? "bg-ink text-white" : "bg-line/70 text-muted"}`}>{x.count.toLocaleString()}</span>}
+            {on && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-[3px] rounded-t-full bg-ink" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Secondary filters (search, dropdowns) grouped in one calm white bar above the list. */
+export function FilterBar({ children }: { children: ReactNode }) {
+  return <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5">{children}</div>;
 }
 
 export function Chips<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {

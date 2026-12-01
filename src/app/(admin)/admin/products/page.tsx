@@ -9,7 +9,7 @@ import { browserClient, imageUrl } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Category, Product, Variant } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, inputCls, Modal, PageHead, Pager, rowProps, SearchBox, Select, Skeleton, Switch, TextInput, type Opt, uid, usePaged, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Confirm, downloadCsv, Empty, Field, FilterBar, inputCls, Modal, PageHead, Pager, rowProps, SearchBox, Select, Skeleton, Switch, Tabs, TextInput, type Opt, uid, usePaged, useToast } from "@/components/admin/ui";
 
 type SizeRow = { key: string; ar: string; en: string; dims: string; price: string };
 type ColorRow = { key: string; ar: string; en: string; hex: string };
@@ -251,14 +251,14 @@ export default function Products() {
           <button type="button" onClick={() => open()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("منتج جديد", "New product")}</button>
         </>}
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
-        <Select pill value={cat} onChange={setCat} label={tr("القسم", "Category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={[{ value: "", label: tr("كل الأقسام", "All categories") }, ...catOptions]} />
-        <Chips label={tr("فلترة المنتجات", "Filter products")} value={filter} onChange={setFilter} items={[
+      <Tabs label={tr("فلترة المنتجات", "Filter products")} value={filter} onChange={setFilter} items={[
           { key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "live", label: tr("معروض", "Live"), count: counts.live }, { key: "hidden", label: tr("مخفي", "Hidden"), count: counts.hidden },
           { key: "low", label: tr("قرب يخلص", "Running low"), count: counts.low }, { key: "out", label: tr("خلصان", "Sold out"), count: counts.out },
         ]} />
-      </div>
+      <FilterBar>
+        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
+        <Select pill value={cat} onChange={setCat} label={tr("القسم", "Category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={[{ value: "", label: tr("كل الأقسام", "All categories") }, ...catOptions]} />
+      </FilterBar>
 
       <Card className="!p-0 overflow-hidden">
         {!products ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? (

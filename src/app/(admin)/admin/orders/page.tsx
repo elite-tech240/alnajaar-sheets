@@ -12,7 +12,7 @@ import { DEFAULT_STORE, withDefaults, type StoreInfo } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { Invoice, downloadInvoice, printInvoice, type InvoiceItem, type InvoiceOrder } from "@/components/admin/Invoice";
 import { ORDER_SOURCES, SOURCE_NAME, SourceChip, SourceMark, type OrderSource } from "@/components/admin/OrderSource";
-import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, fmtDate, inputCls, Modal, PageHead, Pager, SearchBox, Select, Skeleton, STATUSES, statusLabel, statusTone, TextInput, usePaged, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Confirm, downloadCsv, Empty, Field, FilterBar, fmtDate, inputCls, Modal, PageHead, Pager, SearchBox, Select, Skeleton, STATUSES, statusLabel, statusTone, Tabs, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
 const FLOW: OrderStatus[] = ["new", "packed", "shipped", "delivered"];
 const PHONE_RE = /^01[0125][0-9]{8}$/;
@@ -247,11 +247,11 @@ function OrdersInner() {
         <button type="button" onClick={exportCsv} className={btn.secondary}><ArrowDownTrayIcon className="size-[18px]" />{tr("تصدير CSV", "Export CSV")}</button>
         <button type="button" onClick={() => setForm({ mode: "new" })} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("طلب جديد", "New order")}</button>
       </>} />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو الموبايل…", "Search by order number, name or mobile…")} label={tr("بحث في الطلبات", "Search orders")} count={tr(`${visible.length} نتيجة`, `${visible.length} results`)} />
+      <Tabs label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
+      <FilterBar>
+        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو الموبايل…", "Search by order number, name or mobile…")} label={tr("بحث في الطلبات", "Search orders")} count={tr(`${visible.length} نتيجة`, `${visible.length} results`)} />
         <Select pill value={src} onChange={setSrc} label={tr("المنصة", "Platform")} searchable={false} options={[{ value: "", label: tr("كل المنصات", "All platforms") }, ...ORDER_SOURCES.map((x) => ({ value: x, label: SOURCE_NAME[x][lang === "ar" ? 0 : 1], hint: String((orders ?? []).filter((o) => (o.source ?? "website") === x).length) }))]} />
-        <Chips label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
-      </div>
+      </FilterBar>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
         <Card className="!p-0 overflow-hidden">
           {!orders ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? (

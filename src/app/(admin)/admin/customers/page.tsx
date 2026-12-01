@@ -7,7 +7,7 @@ import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Customer, Order } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, downloadCsv, Empty, Field, fmtDate, isMissingTable, Modal, PageHead, Pager, rowProps, SearchBox, SetupNotice, Skeleton, statusLabel, statusTone, Switch, TextInput, usePaged, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, downloadCsv, Empty, Field, FilterBar, fmtDate, isMissingTable, Modal, PageHead, Pager, rowProps, SearchBox, SetupNotice, Skeleton, statusLabel, statusTone, Switch, Tabs, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
 type Row = { phone: string; name: string; governorate: string; orders: Order[]; spent: number; last: string | null; info: Customer | null };
 const PHONE_RE = /^01[0125][0-9]{8}$/;
@@ -114,10 +114,10 @@ export default function Customers() {
         <button type="button" onClick={() => { setErrs({}); setAdding(true); }} className={btn.primary}><UserPlusIcon className="size-[18px]" />{tr("عميل جديد", "New customer")}</button>
       </>} />
       {missing && <SetupNotice tr={tr} />}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو الموبايل…", "Search by name or mobile…")} label={tr("بحث في العملاء", "Search customers")} />
-        <Chips label={tr("فلترة العملاء", "Filter customers")} value={tab} onChange={setTab} items={[{ key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "new", label: tr("جداد", "New"), count: counts.new }, { key: "repeat", label: tr("متكررين", "Repeat"), count: counts.repeat }, { key: "blocked", label: tr("ممنوعين من الدفع عند الاستلام", "COD blocked"), count: counts.blocked }]} />
-      </div>
+      <Tabs label={tr("فلترة العملاء", "Filter customers")} value={tab} onChange={setTab} items={[{ key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "new", label: tr("جداد", "New"), count: counts.new }, { key: "repeat", label: tr("متكررين", "Repeat"), count: counts.repeat }, { key: "blocked", label: tr("ممنوعين من الدفع عند الاستلام", "COD blocked"), count: counts.blocked }]} />
+      <FilterBar>
+        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو الموبايل…", "Search by name or mobile…")} label={tr("بحث في العملاء", "Search customers")} />
+      </FilterBar>
       <Card className="!p-0 overflow-hidden">
         {!orders ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? <Empty icon={<UserGroupIcon className="size-7" />} title={rows.length ? tr("مفيش عملاء بالفلتر ده", "No customers match") : tr("لسه مفيش عملاء", "No customers yet")} /> : (
           <table className="w-full border-collapse text-[15px]">

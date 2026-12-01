@@ -9,7 +9,7 @@ import { formatPrice } from "@/lib/i18n";
 import type { Zone } from "@/lib/types";
 import { DEFAULT_STORE, withDefaults, type L2, type PaymentKind, type PaymentMethod, type StoreInfo } from "@/lib/settings";
 import { useAdmin, type Role } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, rowProps, SaveBar, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, rowProps, SaveBar, SetupNotice, Skeleton, Switch, Tabs, TextInput, uid, useToast } from "@/components/admin/ui";
 
 type Tab = "store" | "delivery" | "payment" | "policies" | "team";
 type Member = { user_id: string; role: Role; username: string | null; name: string | null; email: string; created_at: string; last_sign_in_at: string | null };
@@ -221,7 +221,7 @@ export default function Settings() {
     <>
       <PageHead title={tr("الإعدادات", "Settings")} />
       {missing && <SetupNotice tr={tr} />}
-      <div className="mb-5"><Chips label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, ...(canTeam ? [{ key: "team" as const, label: tr("فريق العمل", "Team") }] : [])]} /></div>
+      <Tabs label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, ...(canTeam ? [{ key: "team" as const, label: tr("فريق العمل", "Team") }] : [])]} />
 
       {tab === "store" && (
         <Card className="flex flex-col gap-4">

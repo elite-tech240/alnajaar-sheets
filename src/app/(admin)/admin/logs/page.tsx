@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowPathIcon, ClockIcon, MinusCircleIcon, PencilSquareIcon, PlusCircleIcon } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { btn, Card, Chips, Empty, fmtDate, isMissingTable, Modal, PAGE_SIZE, PageHead, Pager, rowProps, SearchBox, Select, SetupNotice, Skeleton, statusLabel } from "@/components/admin/ui";
+import { btn, Card, Empty, FilterBar, fmtDate, isMissingTable, Modal, PAGE_SIZE, PageHead, Pager, rowProps, SearchBox, Select, SetupNotice, Skeleton, statusLabel, Tabs } from "@/components/admin/ui";
 import { SOURCE_NAME, type OrderSource } from "@/components/admin/OrderSource";
 import type { OrderStatus } from "@/lib/types";
 
@@ -94,11 +94,11 @@ export default function Logs() {
     <>
       <PageHead title={tr("سجل النشاط", "Activity log")} sub={tr("كل تعديل في لوحة التحكم مين عمله وإمتى — الطلبات والمنتجات والإعدادات والفريق.", "Who changed what in the admin, and when — orders, products, settings and the team.")} actions={<button type="button" onClick={() => void load()} disabled={busy} className={btn.secondary}><ArrowPathIcon className={`size-[18px] ${busy ? "animate-spin" : ""}`} />{tr("تحديث", "Refresh")}</button>} />
       {missing && <SetupNotice tr={tr} />}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو العضو…", "Search by order, name or member…")} label={tr("بحث في السجل", "Search the log")} count={tr(`${total} نتيجة`, `${total} results`)} />
+      <Tabs label={tr("نوع العملية", "Action")} value={action} onChange={setAction} items={[{ key: "all", label: tr("الكل", "All") }, { key: "insert", label: tr("إضافة", "Added") }, { key: "update", label: tr("تعديل", "Edited") }, { key: "delete", label: tr("حذف", "Deleted") }]} />
+      <FilterBar>
+        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو العضو…", "Search by order, name or member…")} label={tr("بحث في السجل", "Search the log")} count={tr(`${total} نتيجة`, `${total} results`)} />
         <Select pill value={entity} onChange={setEntity} label={tr("القسم", "Section")} searchable={false} options={[{ value: "", label: tr("كل الأقسام", "All sections") }, ...Object.entries(ENTITY).map(([k, v]) => ({ value: k, label: L(v, k) }))]} />
-        <Chips label={tr("نوع العملية", "Action")} value={action} onChange={setAction} items={[{ key: "all", label: tr("الكل", "All") }, { key: "insert", label: tr("إضافة", "Added") }, { key: "update", label: tr("تعديل", "Edited") }, { key: "delete", label: tr("حذف", "Deleted") }]} />
-      </div>
+      </FilterBar>
 
       <Card className="!p-0 overflow-hidden">
         {!rows ? <div className="p-5"><Skeleton /></div> : rows.length === 0 ? (
