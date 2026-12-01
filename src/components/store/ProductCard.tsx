@@ -96,7 +96,7 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
 
   return (
     <article className="flex h-full min-w-0 flex-col gap-3">
-      <div className="group relative aspect-[4/5] overflow-hidden rounded-[20px] bg-soft md:rounded-[28px]">
+      <div className="group relative aspect-square overflow-hidden rounded-[20px] bg-soft md:rounded-[28px]">
         <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           {img && <Image src={img} alt="" fill sizes={sizes} className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />}
         </Link>
