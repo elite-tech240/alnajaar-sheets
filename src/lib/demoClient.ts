@@ -35,7 +35,7 @@ function seed() {
     const sub = Number(v.price ?? p.price) * qty;
     const ship = sub >= 1500 ? 0 : 60;
     const id = rid();
-    db.orders.push({ id, order_number: 1086 - i, source: srcs[i % srcs.length], customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], zone_id: `z${(i % 4) + 1}`, lang: "ar", payment_method: i % 6 === 1 ? "instapay" : "cod", area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
+    db.orders.push({ id, order_number: 1086 - i, source: srcs[i % srcs.length], customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], zone_id: `z${(i % 4) + 1}`, lang: "ar", payment_method: i % 6 === 1 ? "instapay" : "cod", area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, confirmed_at: i % 3 ? created : null, status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
     db.order_items.push({ id: rid(), order_id: id, product_id: p.id, variant_id: v.id, name_ar: p.name_ar, name_en: p.name_en, variant_label: `${v.size_ar} · ${v.color_ar}`, unit_price: Number(v.price ?? p.price), qty, line_total: sub });
   }
   db.reviews = [
@@ -51,6 +51,7 @@ function seed() {
   ];
   db.customers = [{ phone: "01012345673", name: "محمد حسن", email: null, notes: "بيفضّل التوصيل بعد العصر", block_cod: false, created_at: new Date().toISOString() }];
   db.team_invites = [];
+  db.product_costs = DEMO_PRODUCTS.slice(0, 6).map((p) => ({ product_id: p.id, cost: Math.round(Number(p.price) * 0.55) }));
   const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
   db.admin_logs = [
     { id: 9, created_at: ago(4), actor: "demo", actor_label: "Nora", action: "update", entity: "orders", entity_id: db.orders[1].id, label: `#${db.orders[1].order_number}`, changes: { status: ["new", "packed"] } },

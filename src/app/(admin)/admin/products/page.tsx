@@ -14,7 +14,7 @@ import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, inputCls, 
 type SizeRow = { key: string; ar: string; en: string; dims: string; price: string };
 type ColorRow = { key: string; ar: string; en: string; hex: string };
 type Draft = {
-  id?: string; slug?: string; name_ar: string; name_en: string; category_id: string; price: string; compare_price: string;
+  id?: string; slug?: string; name_ar: string; name_en: string; category_id: string; price: string; compare_price: string; cost: string;
   desc_ar: string; desc_en: string; material_ar: string; material_en: string; badge_ar: string; badge_en: string;
   images: string[]; is_active: boolean; is_featured: boolean; is_new: boolean; keywords: string;
   sizes: SizeRow[]; colors: ColorRow[]; stock: Record<string, string>; variantIds: Record<string, string>;
@@ -27,7 +27,7 @@ const total = (p: Product) => (p.variants ?? []).reduce((a, v) => a + v.stock, 0
 const LOW = 3;
 
 function toDraft(p?: Product, catId = ""): Draft {
-  if (!p) return { name_ar: "", name_en: "", category_id: catId, price: "", compare_price: "", desc_ar: "", desc_en: "", material_ar: "", material_en: "", badge_ar: "", badge_en: "", images: [], is_active: true, is_featured: false, is_new: true, keywords: "", sizes: PRESET_SIZES.map(([ar, en, dims]) => ({ key: uid(), ar, en, dims, price: "" })), colors: [{ key: uid(), ar: "", en: "", hex: "#F4EEDF" }], stock: {}, variantIds: {} };
+  if (!p) return { name_ar: "", name_en: "", category_id: catId, price: "", compare_price: "", cost: "", desc_ar: "", desc_en: "", material_ar: "", material_en: "", badge_ar: "", badge_en: "", images: [], is_active: true, is_featured: false, is_new: true, keywords: "", sizes: PRESET_SIZES.map(([ar, en, dims]) => ({ key: uid(), ar, en, dims, price: "" })), colors: [{ key: uid(), ar: "", en: "", hex: "#F4EEDF" }], stock: {}, variantIds: {} };
   const vs = [...(p.variants ?? [])].sort((a, b) => a.sort - b.sort);
   const sizes: SizeRow[] = [];
   const colors: ColorRow[] = [];
@@ -42,7 +42,7 @@ function toDraft(p?: Product, catId = ""): Draft {
     variantIds[cell(s.key, c.key)] = v.id;
   }
   return {
-    id: p.id, slug: p.slug, name_ar: p.name_ar, name_en: p.name_en, category_id: p.category_id ?? "", price: String(p.price), compare_price: p.compare_price ? String(p.compare_price) : "",
+    id: p.id, slug: p.slug, name_ar: p.name_ar, name_en: p.name_en, category_id: p.category_id ?? "", price: String(p.price), compare_price: p.compare_price ? String(p.compare_price) : "", cost: "",
     desc_ar: p.desc_ar ?? "", desc_en: p.desc_en ?? "", material_ar: p.material_ar ?? "", material_en: p.material_en ?? "", badge_ar: p.badge_ar ?? "", badge_en: p.badge_en ?? "",
     images: p.images ?? [], is_active: p.is_active, is_featured: p.is_featured, is_new: !!p.is_new, keywords: (p.keywords ?? []).join("، "),
     sizes: sizes.length ? sizes : [{ key: uid(), ar: "", en: "", dims: "", price: "" }], colors: colors.length ? colors : [{ key: uid(), ar: "", en: "", hex: "#F4EEDF" }], stock, variantIds,
@@ -53,6 +53,7 @@ export default function Products() {
   const { tr, lang, refreshCounts } = useAdmin();
   const toast = useToast();
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [costs, setCosts] = useState<Map<string, number>>(new Map());
   const [cats, setCats] = useState<Category[]>([]);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -68,7 +69,8 @@ export default function Products() {
 
   const load = useCallback(async () => {
     const sb = browserClient();
-    const [p, c] = await Promise.all([sb.from("products").select("*, variants(*)").order("created_at", { ascending: false }), sb.from("categories").select("*").order("sort")]);
+    const [p, c, k] = await Promise.all([sb.from("products").select("*, variants(*)").order("created_at", { ascending: false }), sb.from("categories").select("*").order("sort"), sb.from("product_costs").select("product_id,cost")]);
+    setCosts(new Map(((k.data ?? []) as { product_id: string; cost: number }[]).map((x) => [x.product_id, Number(x.cost)])));
     if (p.error) toast(tr("مقدرناش نحمّل المنتجات.", "Couldn't load products."), "err");
     setProducts((p.data ?? []) as Product[]);
     setCats((c.data ?? []) as Category[]);
@@ -103,6 +105,7 @@ export default function Products() {
 
   function open(p?: Product, copy = false) {
     const d = toDraft(p, cats[0]?.id ?? "");
+    if (p && costs.has(p.id)) d.cost = String(costs.get(p.id));
     if (copy) { delete d.id; delete d.slug; d.variantIds = {}; d.name_ar += tr(" (نسخة)", " (copy)"); d.name_en += " (copy)"; d.is_active = false; }
     setInitial(JSON.stringify(d));
     setErrs({});
@@ -142,6 +145,7 @@ export default function Products() {
     if (d.name_en.trim().length < 3) e.name_en = tr("الاسم بالإنجليزي مطلوب", "English name is required");
     if (!d.category_id) e.category_id = tr("اختيار القسم مطلوب", "Choose a category");
     if (!(Number(d.price) > 0)) e.price = tr("السعر لازم يكون أكبر من صفر", "Price must be more than zero");
+    if (d.cost !== "" && !(Number(d.cost) >= 0)) e.cost = tr("تكلفة صحيحة", "A valid cost");
     if (d.compare_price && !(Number(d.compare_price) > Number(d.price))) e.compare_price = tr("السعر قبل الخصم لازم يكون أكبر من السعر", "The before-discount price must be higher than the price");
     if (d.sizes.some((s) => !s.ar.trim() || !s.en.trim())) e.sizes = tr("كل مقاس محتاج اسم بالعربي والإنجليزي", "Every size needs an Arabic and English name");
     if (new Set(d.sizes.map((s) => s.en.trim().toLowerCase())).size !== d.sizes.length) e.sizes = tr("في مقاسين بنفس الاسم", "Two sizes have the same name");
@@ -178,6 +182,8 @@ export default function Products() {
       return toast(res.error?.code === "23505" ? tr("في منتج تاني بنفس الرابط.", "Another product already uses this link.") : tr("مقدرناش نحفظ المنتج. ممكن المحاولة تاني.", "Couldn't save the product. Try again."), "err");
     }
     const pid = (res.data as Product).id;
+    if (draft.cost !== "") await sb.from("product_costs").upsert({ product_id: pid, cost: Number(draft.cost), updated_at: new Date().toISOString() });
+    else if (draft.id && costs.has(draft.id)) await sb.from("product_costs").delete().eq("product_id", pid);
     const rows: Partial<Variant>[] = [];
     draft.sizes.forEach((s, si) => draft.colors.forEach((c, ci) => {
       const k = cell(s.key, c.key);
@@ -335,9 +341,10 @@ export default function Products() {
               <div data-err="category_id"><Field label={tr("القسم", "Category")} required error={errs.category_id} htmlFor="p-cat">
                 <Select id="p-cat" value={d.category_id} onChange={(v) => set("category_id", v)} invalid={!!errs.category_id} placeholder={tr("اختيار القسم", "Choose a category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={catOptions} />
               </Field></div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div data-err="price"><Field label={tr("السعر (ج.م)", "Price (EGP)")} required error={errs.price} htmlFor="p-pr"><TextInput id="p-pr" type="number" inputMode="decimal" min={0} value={d.price} onChange={(v) => set("price", v)} error={errs.price} ltr /></Field></div>
                 <div data-err="compare_price"><Field label={tr("قبل الخصم", "Before discount")} error={errs.compare_price} hint={tr("اختياري", "Optional")} htmlFor="p-cp"><TextInput id="p-cp" type="number" inputMode="decimal" min={0} value={d.compare_price} onChange={(v) => set("compare_price", v)} error={errs.compare_price} ltr /></Field></div>
+                <div data-err="cost"><Field label={tr("تكلفة القطعة", "Unit cost")} error={errs.cost} hint={tr("للتقارير بس — مش بتظهر للعميل", "For reports only — never shown to customers")} htmlFor="p-cost"><TextInput id="p-cost" type="number" inputMode="decimal" min={0} value={d.cost} onChange={(v) => set("cost", v)} error={errs.cost} ltr /></Field></div>
               </div>
               <Field label={tr("الوصف بالعربي", "Arabic description")} htmlFor="p-dar"><textarea id="p-dar" rows={3} value={d.desc_ar} onChange={(e) => set("desc_ar", e.target.value)} dir="rtl" className={`${inputCls} h-auto py-2.5`} /></Field>
               <Field label={tr("الوصف بالإنجليزي", "English description")} htmlFor="p-den"><textarea id="p-den" rows={3} value={d.desc_en} onChange={(e) => set("desc_en", e.target.value)} dir="ltr" className={`${inputCls} h-auto py-2.5`} /></Field>
