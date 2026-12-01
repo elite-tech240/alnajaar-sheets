@@ -67,6 +67,7 @@ export function useCoupon(lang: Lang, subtotal: number) {
 
   // re-check a saved code when the cart total changes (minimum order, percent amount)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-validate the saved code against the server
     if (cart.ready && cart.coupon && subtotal > 0) void check(cart.coupon);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the total or saved code changes
   }, [cart.ready, cart.coupon, subtotal]);

@@ -25,7 +25,7 @@ export function ProductView({ lang, product: p, rating, catName, returnDays }: {
   const name = pick(p, "name", lang);
   const badge = lang === "ar" ? p.badge_ar : p.badge_en;
   const colors = useMemo(() => colorsOf(p), [p]);
-  const variants = p.variants ?? [];
+  const variants = useMemo(() => p.variants ?? [], [p]);
   const sizes = useMemo(() => {
     const m = new Map<string, Variant>();
     variants.forEach((v) => !m.has(v.size_en) && m.set(v.size_en, v));

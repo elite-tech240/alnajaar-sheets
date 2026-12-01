@@ -10,9 +10,14 @@ export function publicClient(): SupabaseClient {
 
 let browser: SupabaseClient | null = null;
 
-/** Browser client: keeps the admin session in localStorage. */
+/** Browser client: keeps the admin session in localStorage. With NEXT_PUBLIC_DEMO_DATA=1 it is an offline stand-in. */
 export function browserClient(): SupabaseClient {
-  if (!browser) browser = createClient(url, key);
+  if (!browser) {
+    if (process.env.NEXT_PUBLIC_DEMO_DATA === "1") {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- demo-only module, kept out of normal builds
+      browser = require("./demoClient").demoClient() as unknown as SupabaseClient;
+    } else browser = createClient(url, key);
+  }
   return browser;
 }
 

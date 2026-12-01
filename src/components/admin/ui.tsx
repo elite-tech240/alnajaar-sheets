@@ -1,46 +1,262 @@
 "use client";
 
+import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ExclamationTriangleIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { OrderStatus } from "@/lib/types";
 
+/* ---------------- tokens ---------------- */
+
+export const btn = {
+  primary: "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white transition hover:bg-ink-2 active:scale-[0.98] disabled:opacity-50",
+  secondary: "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-line bg-white px-[18px] text-sm font-semibold text-text transition-colors hover:border-line-2 disabled:opacity-50",
+  danger: "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-sale px-5 text-sm font-semibold text-white transition hover:bg-[#9a3a23] disabled:opacity-50",
+  ghost: "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-text hover:bg-soft disabled:opacity-50",
+  icon: "inline-flex size-10 items-center justify-center rounded-full text-text hover:bg-soft disabled:opacity-35",
+};
+export const inputCls =
+  "h-[46px] w-full min-w-0 rounded-xl border-[1.5px] border-line-2 bg-white px-3.5 text-[15px] text-text placeholder:text-[#8A8A8A] focus:border-ink focus:outline-none aria-invalid:border-sale";
+
 export const STATUSES: OrderStatus[] = ["new", "packed", "shipped", "delivered", "cancelled"];
-
 export const statusLabel = (s: OrderStatus, tr: (a: string, e: string) => string) =>
-  ({
-    new: tr("جديد", "New"),
-    packed: tr("اتجهّز", "Packed"),
-    shipped: tr("اتشحن", "Shipped"),
-    delivered: tr("اتسلّم", "Delivered"),
-    cancelled: tr("ملغي", "Cancelled"),
-  })[s];
-
+  ({ new: tr("جديد", "New"), packed: tr("اتجهّز", "Packed"), shipped: tr("اتشحن", "Shipped"), delivered: tr("اتسلّم", "Delivered"), cancelled: tr("ملغي", "Cancelled") })[s];
 export const statusTone: Record<OrderStatus, string> = {
   new: "bg-[#E4ECFA] text-[#20408F]",
   packed: "bg-[#FBEFD5] text-[#7A5300]",
   shipped: "bg-[#EFEBE2] text-[#3A4450]",
-  delivered: "bg-[#E1F0E6] text-[#1E6B3A]",
+  delivered: "bg-ok-bg text-ok",
   cancelled: "bg-[#F8E3DD] text-[#8E3420]",
 };
 
-export function Badge({ className, children }: { className: string; children: React.ReactNode }) {
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${className}`}>{children}</span>;
+export function fmtDate(iso: string, lang: "ar" | "en", withTime = true) {
+  const d = new Date(iso);
+  const today = new Date();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const time = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { hour: "numeric", minute: "2-digit" }).format(d);
+  if (same(d, today)) return withTime ? `${lang === "ar" ? "النهارده" : "Today"} ${time}` : lang === "ar" ? "النهارده" : "Today";
+  if (same(d, y)) return withTime ? `${lang === "ar" ? "امبارح" : "Yesterday"} ${time}` : lang === "ar" ? "امبارح" : "Yesterday";
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) }).format(d);
 }
 
-export function Card({ className = "", children, ...rest }: React.HTMLAttributes<HTMLElement> & { className?: string }) {
+/** Missing-table errors mean the database update hasn't been run yet. */
+export const isMissingTable = (e: { code?: string; message?: string } | null | undefined) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST202" || /does not exist|schema cache/i.test(e.message ?? ""));
+
+/* ---------------- toast ---------------- */
+
+type Toast = { id: number; text: string; tone: "ok" | "err"; action?: { label: string; run: () => void } };
+const ToastCtx = createContext<(text: string, tone?: "ok" | "err", action?: Toast["action"]) => void>(() => {});
+export const useToast = () => use(ToastCtx);
+
+export function ToastHost({ children, closeLabel }: { children: ReactNode; closeLabel: string }) {
+  const [t, setT] = useState<Toast | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = useCallback((text: string, tone: "ok" | "err" = "ok", action?: Toast["action"]) => {
+    if (timer.current) clearTimeout(timer.current);
+    setT({ id: Date.now(), text, tone, action });
+    timer.current = setTimeout(() => setT(null), action ? 7000 : tone === "err" ? 6000 : 4000);
+  }, []);
   return (
-    <section {...rest} className={`rounded-[14px] border border-[#E2DDD2] bg-white p-6 ${className}`}>
+    <ToastCtx value={show}>
       {children}
-    </section>
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-5 z-[70] flex justify-center md:inset-x-auto md:end-6">
+        {t && (
+          <div key={t.id} role={t.tone === "err" ? "alert" : "status"} className={`animate-slide-up pointer-events-auto flex max-w-[520px] items-center gap-3 rounded-2xl py-2 ps-5 pe-2 text-[15px] text-white shadow-xl ${t.tone === "err" ? "bg-[#8E3420]" : "bg-text"}`}>
+            <span className="py-2">{t.text}</span>
+            {t.action && <button type="button" onClick={() => { t.action!.run(); setT(null); }} className="min-h-10 shrink-0 px-2 font-semibold text-gold-light">{t.action.label}</button>}
+            <button type="button" onClick={() => setT(null)} aria-label={closeLabel} className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10"><XMarkIcon className="size-[18px]" /></button>
+          </div>
+        )}
+      </div>
+    </ToastCtx>
   );
 }
 
-export const btn = {
-  primary: "inline-flex min-h-11 transition active:scale-[0.98] items-center justify-center rounded-[10px] bg-ink px-4 text-sm font-semibold text-gold-pale hover:bg-ink-2 disabled:opacity-50",
-  secondary: "inline-flex min-h-11 transition-colors items-center justify-center rounded-[10px] border border-line-2 bg-white px-4 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50",
-  danger: "inline-flex min-h-11 items-center justify-center rounded-[10px] border border-[#E5B3A6] bg-white px-4 text-sm font-semibold text-[#8E3420] disabled:opacity-50",
-};
+/* ---------------- layout bits ---------------- */
 
-export const inputCls = "h-11 rounded-[10px] border border-line-2 bg-white px-3 text-[15px]";
-
-export function fmtDate(iso: string, lang: "ar" | "en") {
-  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="m-0 text-[26px] font-bold md:text-[30px]">{title}</h1>
+        {sub && <p className="m-0 text-[15px] text-muted">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
 }
+
+export function Card({ className = "", children, ...rest }: React.HTMLAttributes<HTMLElement> & { className?: string }) {
+  return <section {...rest} className={`rounded-2xl border border-line bg-white p-5 md:p-6 ${className}`}>{children}</section>;
+}
+
+export function Badge({ className = "bg-soft text-text", children }: { className?: string; children: ReactNode }) {
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${className}`}>{children}</span>;
+}
+
+export function SetupNotice({ tr }: { tr: (a: string, e: string) => string }) {
+  return (
+    <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#F0D9A8] bg-[#FDF6E7] p-4 text-sm text-[#6B4F12]">
+      <ExclamationTriangleIcon className="size-5 flex-none" />
+      <span>{tr("الجزء ده محتاج تحديث قاعدة البيانات الأول (ملف supabase/migrations/20261201_design_v2.sql). لحد ما يتشغّل، التغييرات هنا مش هتتحفظ.", "This section needs the database update first (supabase/migrations/20261201_design_v2.sql). Until it runs, changes here won't be saved.")}</span>
+    </div>
+  );
+}
+
+export function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
+  return (
+    <div className="relative min-w-0 flex-[1_1_240px]">
+      <MagnifyingGlassIcon className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} className={`${inputCls} rounded-full ps-11`} />
+    </div>
+  );
+}
+
+export function Chips<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="no-scrollbar flex gap-2 overflow-x-auto">
+      {items.map((x) => (
+        <button key={x.key} type="button" aria-pressed={value === x.key} onClick={() => onChange(x.key)} className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-4 text-sm font-semibold ${value === x.key ? "border-ink bg-ink text-white" : "border-line bg-white text-text"}`}>
+          {x.label}{x.count !== undefined && <span className={value === x.key ? "text-white/75" : "text-muted"}>{x.count.toLocaleString()}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={`relative h-7 w-12 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-ok" : "bg-line-2"}`}>
+      <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${on ? "start-6" : "start-1"}`} />
+    </button>
+  );
+}
+
+export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+      {icon && <span className="flex size-14 items-center justify-center rounded-full bg-soft text-text">{icon}</span>}
+      <p className="m-0 text-base font-semibold">{title}</p>
+      {text && <p className="m-0 max-w-[420px] text-sm text-muted">{text}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function Skeleton({ rows = 5 }: { rows?: number }) {
+  return <div className="flex flex-col gap-3" aria-hidden="true">{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton h-14" />)}</div>;
+}
+
+/* ---------------- form fields ---------------- */
+
+export function Field({ label, error, hint, required, span, children, htmlFor }: { label: string; error?: string; hint?: string; required?: boolean; span?: boolean; children: ReactNode; htmlFor?: string }) {
+  return (
+    <label htmlFor={htmlFor} className={`flex min-w-0 flex-col gap-1.5 text-sm font-semibold ${span ? "sm:col-span-2" : ""}`}>
+      <span>{label}{required && <span aria-hidden="true" className="text-sale"> *</span>}</span>
+      {children}
+      {hint && !error && <span className="text-xs font-normal text-muted">{hint}</span>}
+      {error && <span role="alert" className="text-[13px] font-semibold text-sale">{error}</span>}
+    </label>
+  );
+}
+
+export function TextInput({ id, value, onChange, error, ltr, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & { id: string; value: string | number; onChange: (v: string) => void; error?: string; ltr?: boolean }) {
+  return <input id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} dir={ltr ? "ltr" : undefined} className={`${inputCls} ${ltr ? "rtl:text-right" : ""}`} {...rest} />;
+}
+
+/* ---------------- modal ---------------- */
+
+export function Modal({ open, onClose, title, children, footer, width = 560, intro, busy }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: number; intro?: string; busy?: boolean }) {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    opener.current = document.activeElement as HTMLElement;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const first = ref.current?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,[data-autofocus]") ?? ref.current?.querySelector<HTMLElement>("button");
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Tab" && ref.current) {
+        const f = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]),[href],input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
+        if (!f.length) return;
+        const a = f[0], z = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+        else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); opener.current?.focus?.(); };
+  }, [open, onClose, busy]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => !busy && onClose()} className="animate-fade-in absolute inset-0 bg-[rgba(15,23,29,0.5)]" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="animate-slide-up relative flex max-h-[calc(100dvh-16px)] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:max-h-[calc(100dvh-32px)] sm:rounded-2xl" style={{ maxWidth: width }}>
+        <div className="flex items-center justify-between gap-3 border-b border-line py-3.5 ps-6 pe-3">
+          <h2 id={id} className="m-0 text-xl font-bold">{title}</h2>
+          <button type="button" onClick={onClose} disabled={busy} aria-label={document.documentElement.lang === "en" ? "Close" : "إغلاق"} className={btn.icon}><XMarkIcon className="size-5" /></button>
+        </div>
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+          {intro && <p className="m-0 text-[15px] text-muted">{intro}</p>}
+          {children}
+        </div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-white px-6 py-3.5">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Confirm({ open, onClose, title, text, confirmLabel, cancelLabel, onConfirm, danger = true, busy, extra }: { open: boolean; onClose: () => void; title: string; text: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void; danger?: boolean; busy?: boolean; extra?: ReactNode }) {
+  return (
+    <Modal open={open} onClose={onClose} title={title} width={460} busy={busy} footer={<>
+      <button type="button" onClick={onClose} disabled={busy} className={btn.secondary}>{cancelLabel}</button>
+      {extra}
+      <button type="button" onClick={onConfirm} disabled={busy} className={danger ? btn.danger : btn.primary}>{confirmLabel}</button>
+    </>}>
+      <p className="m-0 text-[15px] leading-relaxed text-body">{text}</p>
+    </Modal>
+  );
+}
+
+/* ---------------- unsaved changes bar ---------------- */
+
+export function SaveBar({ dirty, busy, onSave, onDiscard, tr }: { dirty: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; tr: (a: string, e: string) => string }) {
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+  if (!dirty) return null;
+  return (
+    <div className="animate-slide-up sticky bottom-3 z-30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-5 py-3 text-white shadow-xl">
+      <span className="text-[15px]">{tr("في تغييرات لسه ما اتحفظتش", "You have unsaved changes")}</span>
+      <div className="flex gap-2">
+        <button type="button" onClick={onDiscard} disabled={busy} className="min-h-11 rounded-full px-4 text-sm font-semibold text-white hover:bg-white/10">{tr("تجاهل", "Discard")}</button>
+        <button type="button" onClick={onSave} disabled={busy} className="min-h-11 rounded-full bg-gold px-5 text-sm font-semibold text-ink">{busy ? tr("بنحفظ…", "Saving…") : tr("حفظ ونشر", "Save & publish")}</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- helpers ---------------- */
+
+export function downloadCsv(name: string, rows: (string | number | null | undefined)[][]) {
+  const esc = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const blob = new Blob(["﻿" + rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export const slugify = (s: string) =>
+  s.toLowerCase().trim().replace(/[^a-z0-9؀-ۿ]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || `item-${Date.now().toString(36)}`;
+
+export const uid = () => Math.random().toString(36).slice(2, 10);

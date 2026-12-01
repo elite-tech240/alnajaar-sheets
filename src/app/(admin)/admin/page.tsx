@@ -1,162 +1,144 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeftIcon, ArrowRightIcon, BanknotesIcon, ChartBarIcon, ClipboardDocumentListIcon, ExclamationTriangleIcon, PaintBrushIcon, PhoneIcon, PlusIcon, StarIcon, TicketIcon, TruckIcon, UserGroupIcon,
+} from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
-import type { Order } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, Card, fmtDate, statusLabel, statusTone } from "@/components/admin/ui";
+import { btn, Card, Chips, PageHead, Skeleton } from "@/components/admin/ui";
+import { change, FOREVER, kpis, series, topProducts, windows, type OrderWithItems, type Period } from "@/components/admin/stats";
 
 type LowRow = { id: string; size_ar: string; size_en: string; color_ar: string; color_en: string; stock: number; products: { name_ar: string; name_en: string } | null };
-type Range = 1 | 7 | 30;
 
 export default function Dashboard() {
-  const { lang, tr } = useAdmin();
-  const [range, setRange] = useState<Range>(7);
-  const [orders, setOrders] = useState<Order[] | null>(null);
-  const [toShip, setToShip] = useState(0);
+  const { tr, lang } = useAdmin();
+  const [orders, setOrders] = useState<OrderWithItems[] | null>(null);
   const [low, setLow] = useState<LowRow[]>([]);
-  const [error, setError] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [p, setP] = useState<Period>("7");
+  const [loadedAt, setLoadedAt] = useState(0);
 
   useEffect(() => {
     const sb = browserClient();
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - (range - 1));
-    Promise.all([
+    const since = new Date(); since.setDate(since.getDate() - 62);
+    void Promise.all([
       sb.from("orders").select("*, order_items(name_ar,name_en,qty,line_total)").gte("created_at", since.toISOString()).order("created_at", { ascending: false }),
-      sb.from("orders").select("id", { count: "exact", head: true }).in("status", ["new", "packed"]),
-      sb.from("variants").select("id,size_ar,size_en,color_ar,color_en,stock,products(name_ar,name_en)").lte("stock", 5).order("stock").limit(8),
-    ]).then(([o, s, l]) => {
-      if (o.error || s.error || l.error) return setError(true);
-      setOrders(o.data as Order[]);
-      setToShip(s.count ?? 0);
-      setLow(l.data as unknown as LowRow[]);
+      sb.from("variants").select("id,size_ar,size_en,color_ar,color_en,stock,products(name_ar,name_en)").lte("stock", 3).order("stock").limit(20),
+      sb.from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    ]).then(([o, v, r]) => {
+      setOrders((o.data ?? []) as OrderWithItems[]);
+      setLow((v.data ?? []) as unknown as LowRow[]);
+      setPending(r.error ? 0 : r.count ?? 0);
+      setLoadedAt(Date.now());
     });
-  }, [range]);
+  }, []);
 
-  const live = (orders ?? []).filter((o) => o.status !== "cancelled");
-  const revenue = live.reduce((a, o) => a + Number(o.total), 0);
-  const aov = live.length ? revenue / live.length : 0;
+  const data = useMemo(() => {
+    if (!orders) return null;
+    const { start, prevStart } = windows(p === "365" ? "30" : p);
+    const now = kpis(orders, start, FOREVER);
+    const prev = kpis(orders, prevStart, start);
+    const late = orders.filter((o) => o.status === "new" && loadedAt - new Date(o.created_at).getTime() > 86400_000).length;
+    const unshipped = orders.filter((o) => o.status === "new" || o.status === "packed").length;
+    return { now, prev, late, unshipped, chart: series(now.list, p, lang), top: topProducts(now.list, 4) };
+  }, [orders, p, lang, loadedAt]);
 
-  const days = Array.from({ length: range === 1 ? 1 : range }, (_, i) => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - (range === 1 ? 0 : range - 1 - i));
-    return d;
-  });
-  const byDay = days.map((d) => {
-    const key = d.toDateString();
-    const total = live.filter((o) => new Date(o.created_at).toDateString() === key).reduce((a, o) => a + Number(o.total), 0);
-    return { label: new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", range === 30 ? { day: "numeric" } : { weekday: "short" }).format(d), total };
-  });
-  const maxDay = Math.max(1, ...byDay.map((d) => d.total));
+  const Arrow = lang === "ar" ? ArrowLeftIcon : ArrowRightIcon;
+  const pct = (a: number, b: number) => {
+    const c = change(a, b);
+    return <span className={`text-xs font-semibold ${c === 0 ? "text-muted" : c > 0 ? "text-ok" : "text-sale"}`}>{c > 0 ? "▲" : c < 0 ? "▼" : ""} {Math.round(Math.abs(c) * 100)}% <span className="font-normal text-muted">{tr("عن الفترة اللي فاتت", "vs previous period")}</span></span>;
+  };
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? tr("صباح الخير", "Good morning") : tr("مساء الخير", "Good evening");
 
-  const topMap = new Map<string, number>();
-  live.forEach((o) => o.order_items?.forEach((it) => topMap.set(lang === "ar" ? it.name_ar : it.name_en, (topMap.get(lang === "ar" ? it.name_ar : it.name_en) ?? 0) + it.qty)));
-  const top = [...topMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const topMax = top[0]?.[1] ?? 1;
+  const alerts = data ? [
+    data.unshipped > 0 && { href: "/admin/orders?status=new", Icon: TruckIcon, tone: "bg-[#FBEFD5] text-[#7A5300]", title: tr(`${data.unshipped} طلب مستني شحن`, `${data.unshipped} orders to ship`), sub: data.late ? tr(`${data.late} متأخرين يوم أو أكتر`, `${data.late} waiting a day or more`) : tr("كلهم في الميعاد", "All on time") },
+    low.length > 0 && { href: "/admin/products", Icon: ExclamationTriangleIcon, tone: "bg-[#F8E3DD] text-[#8E3420]", title: tr(`${low.length} نوع مخزونه قليل`, `${low.length} variants running low`), sub: low[0] ? `${lang === "ar" ? low[0].products?.name_ar : low[0].products?.name_en} · ${lang === "ar" ? low[0].size_ar : low[0].size_en}: ${low[0].stock}` : "" },
+    pending > 0 && { href: "/admin/reviews", Icon: StarIcon, tone: "bg-[#E4ECFA] text-[#20408F]", title: tr(`${pending} تقييمات مستنية مراجعة`, `${pending} reviews to check`), sub: tr("بتظهر في المتجر بعد النشر", "They go live once published") },
+  ].filter(Boolean) as { href: string; Icon: typeof TruckIcon; tone: string; title: string; sub: string }[] : [];
 
-  if (error) return <p role="alert" className="text-[#8E3420]">{tr("حصلت مشكلة في تحميل البيانات. حدّثي الصفحة.", "Couldn't load data. Refresh the page.")}</p>;
+  const shortcuts = [
+    { href: "/admin/products", Icon: PlusIcon, label: tr("إضافة منتج", "Add product") },
+    { href: "/admin/orders?new=1", Icon: PhoneIcon, label: tr("تسجيل طلب تليفون", "Log a phone order") },
+    { href: "/admin/offers", Icon: TicketIcon, label: tr("كوبون جديد", "New coupon") },
+    { href: "/admin/storefront", Icon: PaintBrushIcon, label: tr("تعديل البانر", "Edit the banner") },
+  ];
+  const max = Math.max(1, ...(data?.chart.map((b) => b.value) ?? [1]));
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[28px] font-bold">{tr("الرئيسية", "Dashboard")}</h1>
-        <div role="group" aria-label={tr("الفترة", "Date range")} className="flex rounded-[10px] border border-[#E2DDD2] bg-white p-[3px]">
-          {([1, 7, 30] as Range[]).map((r) => (
-            <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)} className={`min-h-[38px] rounded-lg px-3.5 text-sm font-semibold ${range === r ? "bg-ink text-white" : ""}`}>
-              {r === 1 ? tr("النهارده", "Today") : r === 7 ? tr("7 أيام", "7 days") : tr("30 يوم", "30 days")}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
-        <Link href="/admin/orders?status=new" className="flex items-center gap-3 rounded-[14px] border border-[#E2DDD2] bg-white p-4 transition hover:-translate-y-0.5 hover:border-ink hover:shadow-md">
-          <span className="flex size-[42px] items-center justify-center rounded-[10px] bg-[#FBEFD5] font-bold text-[#7A5300]">{toShip}</span>
-          <span className="flex flex-col"><span className="font-semibold">{tr("طلبات مستنية شحن", "Orders to ship")}</span><span className="text-[13px] text-muted">{tr("جديد أو اتجهّز", "New or packed")}</span></span>
-        </Link>
-        <Link href="/admin/products?filter=low" className="flex items-center gap-3 rounded-[14px] border border-[#E2DDD2] bg-white p-4 transition hover:-translate-y-0.5 hover:border-ink hover:shadow-md">
-          <span className="flex size-[42px] items-center justify-center rounded-[10px] bg-[#F8E3DD] font-bold text-[#8E3420]">{low.length}</span>
-          <span className="flex flex-col"><span className="font-semibold">{tr("مخزون قليل", "Low stock")}</span><span className="text-[13px] text-muted">{tr("5 قطع أو أقل", "5 or fewer left")}</span></span>
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-        {[
-          [tr("المبيعات", "Revenue"), formatPrice(revenue, lang)],
-          [tr("عدد الطلبات", "Orders"), String(live.length)],
-          [tr("متوسط قيمة الطلب", "Avg. order value"), formatPrice(Math.round(aov), lang)],
-        ].map(([l, v]) => (
-          <Card key={l} className="flex flex-col gap-2 !p-5">
-            <span className="text-sm text-muted">{l}</span>
-            {orders ? <span className="animate-fade-in text-[26px] font-bold">{v}</span> : <span className="skeleton block h-8 w-28" />}
-          </Card>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-4">
-        <Card className="flex min-w-0 flex-[2_1_480px] flex-col gap-4">
-          <h2 className="text-lg font-bold">{tr("المبيعات باليوم", "Sales by day")}</h2>
-          <div role="img" aria-label={tr("رسم المبيعات اليومية", "Daily sales chart")} className="flex h-[220px] items-end gap-1.5 border-b border-[#E2DDD2] md:gap-3">
-            {byDay.map((d, i) => (
-              <div key={i} className="flex h-full flex-1 flex-col items-center justify-end" title={formatPrice(d.total, lang)}>
-                <div className={`bar-grow w-full max-w-12 rounded-t-md ${i === byDay.length - 1 ? "bg-gold" : "bg-[#2B3A47]"}`} style={{ animationDelay: `${i * 40}ms`, height: `${Math.max(2, (d.total / maxDay) * 200)}px` }} />
-              </div>
+      <PageHead title={tr("الرئيسية", "Dashboard")} sub={`${greet} — ${alerts.length ? tr("دي الحاجات اللي محتاجة تتعمل النهارده.", "here's what needs doing today.") : tr("مفيش حاجة مستعجلة النهارده.", "nothing urgent today.")}`} actions={<Link href="/admin/products" className={btn.primary}><PlusIcon className="size-[18px]" />{tr("منتج جديد", "New product")}</Link>} />
+      {!data ? <Skeleton rows={6} /> : (
+        <div className="flex flex-col gap-6">
+          {alerts.length > 0 && (
+            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
+              {alerts.map((a) => (
+                <li key={a.href}>
+                  <Link href={a.href} className="flex h-full items-center gap-3 rounded-2xl border border-line bg-white p-4 hover:border-line-2">
+                    <span className={`flex size-11 flex-none items-center justify-center rounded-full ${a.tone}`}><a.Icon className="size-5" /></span>
+                    <span className="flex min-w-0 flex-1 flex-col"><b className="text-[15px]">{a.title}</b><span className="truncate text-sm text-muted">{a.sub}</span></span>
+                    <Arrow className="size-4 flex-none text-muted" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <section aria-labelledby="sc-h">
+            <h2 id="sc-h" className="m-0 mb-3 text-base font-bold">{tr("اختصارات", "Shortcuts")}</h2>
+            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+              {shortcuts.map((s) => (
+                <li key={s.label}><Link href={s.href} className="flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-[15px] font-semibold hover:border-line-2"><span className="flex size-9 flex-none items-center justify-center rounded-full bg-ink text-white"><s.Icon className="size-[18px]" /></span>{s.label}</Link></li>
+              ))}
+            </ul>
+          </section>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="m-0 text-base font-bold">{tr("الأداء", "Performance")}</h2>
+            <Chips label={tr("الفترة", "Period")} value={p} onChange={setP} items={[{ key: "today", label: tr("النهارده", "Today") }, { key: "7", label: tr("7 أيام", "7 days") }, { key: "30", label: tr("30 يوم", "30 days") }]} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+            {[
+              { Icon: BanknotesIcon, label: tr("المبيعات", "Sales"), value: formatPrice(data.now.sales, lang), d: pct(data.now.sales, data.prev.sales) },
+              { Icon: ClipboardDocumentListIcon, label: tr("عدد الطلبات", "Orders"), value: String(data.now.count), d: pct(data.now.count, data.prev.count) },
+              { Icon: ChartBarIcon, label: tr("متوسط قيمة الطلب", "Average order"), value: formatPrice(Math.round(data.now.aov), lang), d: pct(data.now.aov, data.prev.aov) },
+              { Icon: UserGroupIcon, label: tr("عملاء جداد", "New customers"), value: String(data.now.newCustomers), d: pct(data.now.newCustomers, data.prev.newCustomers) },
+            ].map(({ Icon, label, value, d }) => (
+              <Card key={label} className="flex flex-col gap-2 !p-4 md:!p-5">
+                <span className="flex items-center justify-between text-sm text-muted">{label}<span className="flex size-9 items-center justify-center rounded-full bg-soft text-text"><Icon className="size-5" /></span></span>
+                <b className="text-xl md:text-[26px]">{value}</b>{d}
+              </Card>
             ))}
           </div>
-          {range !== 30 && (
-            <div className="-mt-2 flex gap-1.5 md:gap-3">
-              {byDay.map((d, i) => <span key={i} className="flex-1 text-center text-xs text-muted">{d.label}</span>)}
-            </div>
-          )}
-        </Card>
-        <Card className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
-          <h2 className="text-lg font-bold">{tr("الأكتر مبيعاً", "Top products")}</h2>
-          {top.length === 0 && <p className="text-sm text-muted">{tr("لسه مفيش مبيعات في الفترة دي.", "No sales in this period yet.")}</p>}
-          {top.map(([name, qty]) => (
-            <div key={name} className="flex flex-col gap-1.5">
-              <div className="flex justify-between gap-2 text-sm"><span className="font-medium">{name}</span><span className="text-muted">{qty}</span></div>
-              <div className="h-2 rounded bg-[#EFEBE2]"><div className="bar-grow-x h-2 rounded bg-gold" style={{ width: `${(qty / topMax) * 100}%` }} /></div>
-            </div>
-          ))}
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap gap-4">
-        <Card className="flex min-w-0 flex-[2_1_480px] flex-col gap-4">
-          <div className="flex items-baseline justify-between"><h2 className="text-lg font-bold">{tr("آخر الطلبات", "Recent orders")}</h2><Link href="/admin/orders" className="text-[13px] font-semibold text-gold-text">{tr("كل الطلبات", "All orders")}</Link></div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead><tr className="text-[13px] text-muted">{[tr("الطلب", "Order"), tr("العميل", "Customer"), tr("التاريخ", "Date"), tr("الحالة", "Status"), tr("الإجمالي", "Total")].map((h) => <th key={h} className="border-b border-[#E2DDD2] px-2 py-2.5 text-start font-medium">{h}</th>)}</tr></thead>
-              <tbody>
-                {(orders ?? []).slice(0, 6).map((o) => (
-                  <tr key={o.id}>
-                    <td className="border-b border-[#EFEBE2] px-2 py-3"><Link href={`/admin/orders?id=${o.id}`} className="font-semibold text-gold-text">#{o.order_number}</Link></td>
-                    <td className="border-b border-[#EFEBE2] px-2 py-3">{o.customer_name}</td>
-                    <td className="border-b border-[#EFEBE2] px-2 py-3 text-body">{fmtDate(o.created_at, lang)}</td>
-                    <td className="border-b border-[#EFEBE2] px-2 py-3"><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge></td>
-                    <td className="border-b border-[#EFEBE2] px-2 py-3 font-semibold">{formatPrice(Number(o.total), lang)}</td>
-                  </tr>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Card>
+              <h2 className="m-0 mb-4 text-lg font-bold">{tr("المبيعات", "Sales")}</h2>
+              <div className="flex h-56 items-end gap-2" role="img" aria-label={tr("رسم المبيعات للفترة المختارة", "Sales chart for the selected period")}>
+                {data.chart.map((b, i) => (
+                  <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2" title={`${b.label}: ${formatPrice(b.value, lang)}`}>
+                    <div className={`bar-grow w-full max-w-10 rounded-t-lg ${i === data.chart.length - 1 ? "bg-gold" : "bg-ink"}`} style={{ height: `${Math.max(2, (b.value / max) * 100)}%`, animationDelay: `${i * 30}ms` }} />
+                    <span className="truncate text-[11px] text-muted">{b.label}</span>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-            {orders?.length === 0 && <p className="py-6 text-center text-sm text-muted">{tr("مفيش طلبات في الفترة دي.", "No orders in this period.")}</p>}
+              </div>
+            </Card>
+            <Card>
+              <div className="mb-4 flex items-center justify-between"><h2 className="m-0 text-lg font-bold">{tr("الأكتر مبيعاً", "Best sellers")}</h2><Link href="/admin/reports" className="text-sm font-semibold text-gold-text underline underline-offset-4">{tr("الكل", "All")}</Link></div>
+              {data.top.length ? (
+                <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+                  {data.top.map((x) => (
+                    <li key={x.name_en} className="flex flex-col gap-1.5">
+                      <span className="flex justify-between gap-2 text-[15px]"><b className="truncate">{lang === "ar" ? x.name_ar : x.name_en}</b><span className="flex-none text-sm text-muted">{tr(`${x.qty} قطعة`, `${x.qty} pcs`)}</span></span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-soft"><span className="bar-grow-x block h-full rounded-full bg-gold" style={{ width: `${(x.qty / data.top[0].qty) * 100}%` }} /></span>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="m-0 text-sm text-muted">{tr("مفيش مبيعات في الفترة دي لسه.", "No sales in this period yet.")}</p>}
+            </Card>
           </div>
-        </Card>
-        <Card className="flex min-w-0 flex-[1_1_300px] flex-col gap-3">
-          <h2 className="text-lg font-bold">{tr("مخزون قليل", "Low stock")}</h2>
-          {low.length === 0 && <p className="text-sm text-muted">{tr("كل المخزون تمام.", "All stock levels look fine.")}</p>}
-          {low.map((v) => (
-            <Link key={v.id} href="/admin/products?filter=low" className="flex items-center justify-between gap-3 rounded-lg border border-[#EFEBE2] px-3 py-2.5 text-sm hover:border-ink">
-              <span className="flex flex-col"><span className="font-medium">{lang === "ar" ? v.products?.name_ar : v.products?.name_en}</span><span className="text-xs text-muted">{lang === "ar" ? `${v.size_ar} · ${v.color_ar}` : `${v.size_en} · ${v.color_en}`}</span></span>
-              <span className={`font-bold ${v.stock === 0 ? "text-[#8E3420]" : "text-[#7A5300]"}`}>{v.stock}</span>
-            </Link>
-          ))}
-        </Card>
-      </div>
+        </div>
+      )}
     </>
   );
 }
