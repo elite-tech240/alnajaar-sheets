@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { BellIcon, HeartIcon, ShoppingBagIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { BellIcon, HeartIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { HeartIcon as HeartSolid } from "@heroicons/react/24/solid";
 import type { Lang, Product, Variant } from "@/lib/types";
 import { pick } from "@/lib/types";
@@ -58,7 +58,7 @@ export function RatingLine({ lang, rating }: { lang: Lang; rating: Rating }) {
   );
 }
 
-export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 1024px) 300px, 50vw" }: { product: Product; lang: Lang; rating?: Rating; sizes?: string }) {
+export function ProductCard({ product: p, lang, sizes = "(min-width: 1024px) 300px, 50vw" }: { product: Product; lang: Lang; rating?: Rating; sizes?: string }) {
   const t = tr(lang);
   const cart = useCart();
   const wish = useWishlist();
@@ -95,22 +95,58 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
   }
 
   return (
-    <article className="flex h-full min-w-0 flex-col gap-2.5">
-      <div className="group relative aspect-square overflow-hidden rounded-[20px] bg-soft md:rounded-[28px]">
-        <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
+    <article className="h-full min-w-0">
+      <div className="group relative aspect-[3/4] overflow-hidden rounded-[20px] bg-soft md:rounded-[28px]">
+        <Link href={href} title={name} className="absolute inset-0" aria-label={name}>
           {img && <Image src={img} alt="" fill sizes={sizes} className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />}
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] bg-[linear-gradient(to_top,rgba(16,24,30,0.82),rgba(16,24,30,0.45)_45%,transparent)]" />
         </Link>
         {(soldOut || badge || onSale) && (
-          <span className={`absolute start-2.5 top-2.5 rounded-full px-3 py-1.5 text-[13px] font-semibold md:start-3.5 md:top-3.5 ${soldOut ? "bg-white text-sale" : "bg-white text-text"}`}>
+          <span className={`pointer-events-none absolute start-2.5 top-2.5 rounded-full px-3 py-1.5 text-[13px] font-semibold md:start-3.5 md:top-3.5 ${soldOut ? "bg-white text-sale" : "bg-white text-text"}`}>
             {soldOut ? t("خلصان", "Sold out") : badge || t("عرض", "Sale")}
           </span>
         )}
         <button type="button" onClick={toggleFav} aria-pressed={fav} aria-label={(fav ? t("إزالة من المفضلة: ", "Remove from wishlist: ") : t("إضافة للمفضلة: ", "Add to wishlist: ")) + name} className="absolute end-2.5 top-2.5 flex size-11 items-center justify-center rounded-full bg-white text-text">
           {fav ? <HeartSolid className="animate-pop size-5 text-sale" /> : <HeartIcon className="size-5" />}
         </button>
+        {!picking && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5 text-white md:p-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="line-clamp-2 text-[15px] font-semibold leading-snug md:text-base">{name}</span>
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <span className={`text-base font-bold md:text-[17px] ${onSale ? "text-[#FFD2C2]" : ""}`}>{formatPrice(price, lang)}</span>
+                {onSale && <span className="text-[13px] text-white/70 line-through">{formatPrice(p.compare_price!, lang)}</span>}
+              </span>
+              <span className="pointer-events-auto mt-0.5"><div className="flex flex-none gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
+          {colors.slice(0, 5).map((c, i) => (
+            <button
+              key={c.color_hex}
+              type="button"
+              role="radio"
+              aria-checked={i === ci}
+              aria-label={lang === "ar" ? c.color_ar : c.color_en}
+              onClick={() => setCi(i)}
+              className="relative size-3.5 rounded-full border border-white/70 before:absolute before:-inset-[14px] before:content-['']"
+              style={{ background: c.color_hex, boxShadow: i === ci ? "0 0 0 2px rgba(0,0,0,0.35), 0 0 0 3.5px #fff" : undefined }}
+            />
+          ))}
+        </div></span>
+            </div>
+            <button
+              type="button"
+              onClick={quick}
+              aria-expanded={soldOut ? undefined : picking}
+              aria-label={soldOut ? t(`نبّهني لما يرجع: ${name}`, `Notify me: ${name}`) : t(`إضافة للسلة: ${name}`, `Add to cart: ${name}`)}
+              title={soldOut ? t("نبّهني لما يرجع", "Notify me") : t("إضافة للسلة", "Add to cart")}
+              className="pointer-events-auto flex size-11 flex-none items-center justify-center rounded-full bg-white text-text shadow-[0_4px_12px_rgba(0,0,0,0.18)] transition-transform hover:scale-105 active:scale-95"
+            >
+              {soldOut ? <BellIcon className="size-5" /> : <PlusIcon className="size-5" />}
+            </button>
+          </div>
+        )}
         {picking && (
-          <div role="group" aria-label={t("اختيار المقاس", "Choose a size")} className="animate-slide-up absolute inset-x-2.5 bottom-2.5 flex flex-col gap-2.5 rounded-[20px] bg-white p-3.5 text-text shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
-            <span className="text-sm font-semibold">{t("اختيار المقاس", "Choose a size")}{colors.length > 1 && col ? ` · ${lang === "ar" ? col.color_ar : col.color_en}` : ""}</span>
+          <div role="group" aria-label={t("اختيار المقاس", "Choose a size")} className="animate-slide-up absolute inset-x-2.5 bottom-2.5 z-10 flex flex-col gap-2.5 rounded-[20px] bg-white p-3.5 text-text shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+            <span className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{t("اختيار المقاس", "Choose a size")}{colors.length > 1 && col ? ` · ${lang === "ar" ? col.color_ar : col.color_en}` : ""}</span><button type="button" onClick={() => setPicking(false)} aria-label={t("إغلاق", "Close")} className="-me-1.5 flex size-9 items-center justify-center rounded-full hover:bg-soft"><XMarkIcon className="size-5" /></button></span>
             <div className="grid grid-cols-2 gap-2">
               {inColor.map((v) => (
                 <button key={v.id} type="button" disabled={v.stock < 1} onClick={() => add(v)} className="min-h-11 rounded-full border border-line bg-white text-sm hover:border-text disabled:cursor-not-allowed disabled:text-[#A8A8A8] disabled:line-through">
@@ -120,42 +156,7 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
             </div>
           </div>
         )}
-      </div>
-      <div className="flex flex-1 flex-col gap-1 px-0.5">
-        <Link href={href} title={name} className="block truncate text-[15px] font-semibold text-text md:text-base">{name}</Link>
-        <div className="flex min-h-5 items-center justify-between gap-2 text-[13px] text-muted">
-          <span className="min-w-0 truncate"><RatingLine lang={lang} rating={rating} /></span>
-          <div className="flex flex-none gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
-          {colors.slice(0, 5).map((c, i) => (
-            <button
-              key={c.color_hex}
-              type="button"
-              role="radio"
-              aria-checked={i === ci}
-              aria-label={lang === "ar" ? c.color_ar : c.color_en}
-              onClick={() => setCi(i)}
-              className="relative size-3.5 rounded-full border border-line before:absolute before:-inset-[14px] before:content-['']"
-              style={{ background: c.color_hex, boxShadow: i === ci ? "0 0 0 2px #fff, 0 0 0 3px #1C1C1C" : undefined }}
-            />
-          ))}
-        </div>
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className={`text-[17px] font-bold ${onSale ? "text-sale" : "text-text"}`}>{formatPrice(price, lang)}</span>
-            {onSale && <span className="text-[13px] text-muted line-through">{formatPrice(p.compare_price!, lang)}</span>}
-          </span>
-          <button
-            type="button"
-            onClick={quick}
-            aria-expanded={soldOut ? undefined : picking}
-            aria-label={soldOut ? t(`نبّهني لما يرجع: ${name}`, `Notify me: ${name}`) : picking ? t("إلغاء", "Cancel") : t(`إضافة للسلة: ${name}`, `Add to cart: ${name}`)}
-            title={soldOut ? t("نبّهني لما يرجع", "Notify me") : t("إضافة للسلة", "Add to cart")}
-            className={`flex size-11 flex-none items-center justify-center rounded-full border-[1.5px] transition-colors ${picking ? "border-text bg-text text-white" : soldOut ? "border-line bg-white text-muted hover:border-text" : "border-text bg-white text-text hover:bg-text hover:text-white"}`}
-          >
-            {soldOut ? <BellIcon className="size-5" /> : picking ? <XMarkIcon className="size-5" /> : <ShoppingBagIcon className="size-5" />}
-          </button>
-        </div>
+
       </div>
     </article>
   );
