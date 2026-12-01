@@ -1,0 +1,114 @@
+/** Storefront content the admin controls. Stored in store_settings (key/value). These are the defaults. */
+
+export type L2 = { ar: string; en: string };
+
+export type Slide = { id: string; img: string; tag: L2; title: L2; text: L2; cta: L2; href: string; active: boolean };
+export type HomeSectionKey = "categories" | "perks" | "best" | "finder" | "craft" | "bride" | "compare" | "reviews" | "rooms" | "faq" | "newsletter";
+export type HomeSection = { key: HomeSectionKey; on: boolean };
+export type Faq = { id: string; q: L2; a: L2 };
+
+export type Storefront = {
+  bar: { on: boolean; text: L2 };
+  slides: Slide[];
+  sections: HomeSection[];
+  faq: Faq[];
+};
+
+export type StoreInfo = {
+  name: L2;
+  whatsapp: string;
+  email: string;
+  instagram: string;
+  facebook: string;
+  codOn: boolean;
+  codMax: number;
+  returnDays: number;
+  policies: { shipping: L2; returns: L2; privacy: L2 };
+};
+
+export type AutoOffers = {
+  freeShipOver: { on: boolean; value: number };
+  firstOrder: { on: boolean; percent: number };
+  bundle: { on: boolean; percent: number; min: number };
+};
+
+export const SECTION_LABEL: Record<HomeSectionKey, L2> = {
+  categories: { ar: "دواير الأقسام", en: "Category circles" },
+  perks: { ar: "مميزات الشراء", en: "Shopping perks" },
+  best: { ar: "الأكتر مبيعاً", en: "Best sellers" },
+  finder: { ar: "الطقم المظبوط لسريرك", en: "Find the right set" },
+  craft: { ar: "التفاصيل اللي بتفرق", en: "The details that matter" },
+  bride: { ar: "جهاز العروسة", en: "Bridal bundle" },
+  compare: { ar: "مقارنة الخامات", en: "Fabric comparison" },
+  reviews: { ar: "آراء العملاء", en: "Customer reviews" },
+  rooms: { ar: "التسوّق حسب الأوضة", en: "Shop by room" },
+  faq: { ar: "أسئلة متكررة", en: "FAQ" },
+  newsletter: { ar: "خصم أول طلب", en: "First-order discount" },
+};
+
+export const DEFAULT_STOREFRONT: Storefront = {
+  bar: { on: true, text: { ar: "توصيل مجاني فوق 1500 ج.م · الدفع عند الاستلام · إرجاع ١٤ يوم", en: "Free delivery over 1,500 EGP · Cash on delivery · 14-day returns" } },
+  slides: [
+    {
+      id: "s1", img: "/images/bed-cream-quilt.jpg", href: "/shop", active: true,
+      tag: { ar: "تشكيلة الشتا", en: "Winter collection" },
+      title: { ar: "دفا وفخامة لكل ليلة", en: "Warmth and luxury, every night" },
+      text: { ar: "كوفرتات جاكار مبطّنة، بكل المقاسات.", en: "Quilted jacquard coverlets, in every size." },
+      cta: { ar: "تشكيلة الشتا", en: "Winter collection" },
+    },
+    {
+      id: "s2", img: "/images/bed-beige-embroidered.jpg", href: "/shop", active: true,
+      tag: { ar: "الأكتر مبيعاً", en: "Best seller" },
+      title: { ar: "طقم «ليالي» المطرّز", en: "The Layali embroidered set" },
+      text: { ar: "تطريز دهبي ناعم على قطن، ٦ قطع كاملة.", en: "Soft gold embroidery on cotton, a full 6-piece set." },
+      cta: { ar: "تفاصيل الطقم", en: "See the set" },
+    },
+    {
+      id: "s3", img: "/images/satin-detail.jpg", href: "/shop", active: true,
+      tag: { ar: "جهاز العروسة", en: "Bridal" },
+      title: { ar: "باقة العروسة الكاملة", en: "The complete bridal bundle" },
+      text: { ar: "كل الاحتياجات في طلب واحد، وتغليف هدية مجاني.", en: "Everything you need in one order, with free gift wrapping." },
+      cta: { ar: "تفاصيل الباقة", en: "See the bundle" },
+    },
+  ],
+  sections: (["categories", "perks", "best", "finder", "craft", "bride", "compare", "reviews", "rooms", "faq", "newsletter"] as HomeSectionKey[]).map((key) => ({ key, on: true })),
+  faq: [
+    { id: "f1", q: { ar: "التوصيل بياخد قد إيه؟", en: "How long does delivery take?" }, a: { ar: "24–48 ساعة في القاهرة والجيزة، و3–5 أيام لباقي المحافظات.", en: "24–48 hours in Cairo and Giza, 3–5 days elsewhere." } },
+    { id: "f2", q: { ar: "إزاي أعرف المقاس المناسب لسريري؟", en: "How do I find the right size for my bed?" }, a: { ar: "بقياس طول وعرض المرتبة ومقارنتها بالأبعاد المكتوبة جنب كل مقاس.", en: "Measure your mattress and compare it with the dimensions listed next to each size." } },
+    { id: "f3", q: { ar: "ينفع أرجّع أو أبدّل المنتج؟", en: "Can I return or exchange a product?" }, a: { ar: "أيوه، خلال 14 يوم لو المنتج في تغليفه الأصلي.", en: "Yes, within 14 days if it's in its original packaging." } },
+    { id: "f4", q: { ar: "إيه طرق الدفع المتاحة؟", en: "What payment methods do you accept?" }, a: { ar: "الدفع عند الاستلام حالياً، والكارت والتقسيط قريب.", en: "Cash on delivery for now; cards and instalments are coming soon." } },
+    { id: "f5", q: { ar: "الألوان بتبهت مع الغسيل؟", en: "Do the colours fade in the wash?" }, a: { ar: "لا، الصبغة ثابتة. الغسيل على 40 درجة ومن غير مبيّض.", en: "No, the dye is colourfast. Wash at 40°C without bleach." } },
+  ],
+};
+
+export const DEFAULT_STORE: StoreInfo = {
+  name: { ar: "النجار للمفروشات", en: "Alnajaar Sheets" },
+  whatsapp: "",
+  email: "",
+  instagram: "",
+  facebook: "",
+  codOn: true,
+  codMax: 10000,
+  returnDays: 14,
+  policies: {
+    shipping: { ar: "التوصيل خلال 24–48 ساعة في القاهرة والجيزة، و3–5 أيام لباقي المحافظات.", en: "Delivery within 24–48 hours in Cairo and Giza, 3–5 days elsewhere." },
+    returns: { ar: "تقدر ترجّع أو تبدّل خلال 14 يوم لو المنتج في تغليفه الأصلي.", en: "Returns and exchanges within 14 days in original packaging." },
+    privacy: { ar: "بنستخدم بياناتك عشان نوصّلك الطلب بس.", en: "We only use your details to deliver your order." },
+  },
+};
+
+export const DEFAULT_OFFERS: AutoOffers = {
+  freeShipOver: { on: true, value: 1500 },
+  firstOrder: { on: true, percent: 10 },
+  bundle: { on: false, percent: 5, min: 3 },
+};
+
+export const SETTINGS_DEFAULTS = { storefront: DEFAULT_STOREFRONT, store: DEFAULT_STORE, offers: DEFAULT_OFFERS } as const;
+export type SettingsKey = keyof typeof SETTINGS_DEFAULTS;
+
+/** Merge a stored value over its default so new fields always have a value. */
+export function withDefaults<K extends SettingsKey>(key: K, stored: unknown): (typeof SETTINGS_DEFAULTS)[K] {
+  const base = SETTINGS_DEFAULTS[key];
+  if (!stored || typeof stored !== "object") return base;
+  return { ...base, ...(stored as object) } as (typeof SETTINGS_DEFAULTS)[K];
+}

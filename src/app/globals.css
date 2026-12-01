@@ -4,24 +4,34 @@
   --color-ink: #16212a;
   --color-ink-2: #22303b;
   --color-ink-3: #0f171d;
-  --color-gold: #c9a04b;
+  --color-text: #1c1c1c;
+  --color-gold: #b8913f;
   --color-gold-light: #e2c27a;
-  --color-gold-pale: #f3e3bc;
+  --color-gold-pale: #f3ecdd;
   --color-gold-text: #8a6a22;
-  --color-linen: #f7f4ee;
-  --color-linen-2: #eae4d8;
-  --color-line: #e5dfd3;
-  --color-line-2: #cfc7b8;
-  --color-muted: #5e646b;
-  --color-body: #4a5058;
+  --color-soft: #f6f4f0;
+  --color-linen: #f6f4f0;
+  --color-linen-2: #ece7dd;
+  --color-line: #e7e3dc;
+  --color-line-2: #d5d0c7;
+  --color-muted: #5e5e5e;
+  --color-body: #3d3d3d;
+  --color-sale: #b4462b;
+  --color-ok: #1e6b3a;
+  --color-ok-bg: #e5f0e8;
+  --color-wa: #1f7a4a;
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-display: "Marcellus", "IBM Plex Sans Arabic", serif;
 }
 
 body {
-  background: var(--color-linen);
-  color: var(--color-ink);
+  background: #ffffff;
+  color: var(--color-text);
 }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+[dir="ltr"] .flip-rtl { transform: scaleX(-1); }
+[dir="rtl"] .flip-ltr { transform: scaleX(-1); }
 
 a,
 button {

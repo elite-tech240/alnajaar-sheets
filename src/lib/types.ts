@@ -8,6 +8,7 @@ export type Category = {
   sort: number;
   image_url: string | null;
   is_active: boolean;
+  parent_id?: string | null;
 };
 
 export type Variant = {
@@ -43,6 +44,8 @@ export type Product = {
   is_featured: boolean;
   is_active: boolean;
   created_at: string;
+  keywords?: string[];
+  is_new?: boolean;
   variants?: Variant[];
   categories?: Pick<Category, "slug" | "name_ar" | "name_en"> | null;
 };
@@ -87,8 +90,48 @@ export type Order = {
   subtotal: number;
   shipping: number;
   total: number;
+  discount?: number;
+  coupon_code?: string | null;
+  cancel_reason?: string | null;
   created_at: string;
   order_items?: OrderItem[];
+};
+
+export type Review = {
+  id: string;
+  product_id: string | null;
+  name: string;
+  city: string | null;
+  rating: number;
+  body: string;
+  status: "pending" | "published" | "hidden";
+  pinned: boolean;
+  reply: string | null;
+  created_at: string;
+  products?: { name_ar: string; name_en: string; slug: string; images: string[] } | null;
+};
+
+export type Coupon = {
+  id: string;
+  code: string;
+  kind: "percent" | "fixed" | "free_ship";
+  value: number;
+  min_total: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  max_uses: number | null;
+  used: number;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type Customer = {
+  phone: string;
+  name: string | null;
+  email: string | null;
+  notes: string | null;
+  block_cod: boolean;
+  created_at: string;
 };
 
 export const pick = <T extends Record<string, unknown>>(row: T, field: string, lang: Lang): string =>

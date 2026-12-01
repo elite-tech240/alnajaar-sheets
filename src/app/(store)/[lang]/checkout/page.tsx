@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { isLang, t } from "@/lib/i18n";
-import { getZones } from "@/lib/data";
-import { CheckoutForm } from "@/components/CheckoutForm";
+import { isLang } from "@/lib/i18n";
+import { getSetting, getZones } from "@/lib/data";
+import { CheckoutView } from "@/components/store/CheckoutView";
 
-export async function generateMetadata({ params }: PageProps<"/[lang]/checkout">): Promise<Metadata> {
-  const { lang } = await params;
-  return { title: isLang(lang) ? t(lang).checkout : undefined, robots: { index: false } };
-}
+export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
 export default async function Checkout({ params }: PageProps<"/[lang]/checkout">) {
   const { lang } = await params;
   if (!isLang(lang)) notFound();
-  const zones = await getZones();
-  return <CheckoutForm lang={lang} zones={zones} />;
+  const [zones, offers, store] = await Promise.all([getZones(), getSetting("offers"), getSetting("store")]);
+  return <CheckoutView lang={lang} zones={zones} offers={offers} store={store} />;
 }
