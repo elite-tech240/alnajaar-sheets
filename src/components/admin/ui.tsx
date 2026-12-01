@@ -114,7 +114,7 @@ export function SearchBox({ value, onChange, placeholder, label, count, flat }: 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div className={`group relative flex h-12 min-w-0 flex-[1_1_260px] items-center gap-2 rounded-xl border-[1.5px] px-3.5 transition-colors focus-within:border-ink focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(22,33,42,0.06)] ${flat ? "border-transparent bg-soft hover:border-line" : "border-line bg-white shadow-[0_1px_2px_rgba(22,33,42,0.04)] hover:border-line-2"}`}>
+    <div className={`group relative flex h-11 min-w-0 max-w-[320px] flex-[1_1_220px] items-center gap-2 rounded-full border-[1.5px] px-4 transition-colors focus-within:border-ink focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(22,33,42,0.06)] ${flat ? "border-transparent bg-soft hover:border-line" : "border-line bg-white shadow-[0_1px_2px_rgba(22,33,42,0.04)] hover:border-line-2"}`}>
       <MagnifyingGlassIcon className="size-5 flex-none text-muted transition-colors group-focus-within:text-ink" />
       <input ref={ref} type="search" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && value) { e.stopPropagation(); onChange(""); } }} placeholder={placeholder} aria-label={label} className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-text placeholder:text-[#8A8A8A] focus:outline-none [&::-webkit-search-cancel-button]:hidden" />
       {value ? (
@@ -178,7 +178,7 @@ export function Select({ id, value, onChange, options, placeholder = "—", labe
     <div ref={wrap} className={`relative min-w-0 ${pill ? "w-full sm:w-auto" : "w-full"} ${className}`}>
       <button ref={btnRef} id={id} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={lid} aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())} onKeyDown={(e) => { if (["ArrowDown", "ArrowUp"].includes(e.key) && !open) { e.preventDefault(); openList(); } }}
-        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] bg-white text-start text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[180px] rounded-xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink bg-white shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-line bg-white hover:border-line-2" : "border-line-2 hover:border-ink/40"}`}>
+        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] bg-white text-start text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-11 min-w-[170px] rounded-full px-4 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink bg-white shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-line bg-white hover:border-line-2" : "border-line-2 hover:border-ink/40"}`}>
         <span className={`min-w-0 flex-1 truncate ${cur ? "text-text" : "text-[#8A8A8A]"}`}>{cur ? (cur.indent && cur.group ? `${cur.group} › ${cur.label}` : cur.label) : placeholder}</span>
         {cur?.hint && !pill && <span className="hidden flex-none text-xs text-muted sm:inline">{cur.hint}</span>}
         <ChevronDownIcon className={`size-[18px] flex-none text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
