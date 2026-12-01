@@ -318,6 +318,10 @@ export function Modal({ open, onClose, title, children, footer, width = 560, int
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  // keep the latest handlers without re-running the open effect (which moves focus) on every keystroke
+  const closeRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  useEffect(() => { closeRef.current = onClose; busyRef.current = busy; });
 
   useEffect(() => {
     if (!open) return;
@@ -327,7 +331,7 @@ export function Modal({ open, onClose, title, children, footer, width = 560, int
     const first = ref.current?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,[data-autofocus]") ?? ref.current?.querySelector<HTMLElement>("button");
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Escape" && !busyRef.current) closeRef.current();
       if (e.key === "Tab" && ref.current) {
         const f = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]),[href],input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')];
         if (!f.length) return;
@@ -338,7 +342,7 @@ export function Modal({ open, onClose, title, children, footer, width = 560, int
     };
     document.addEventListener("keydown", onKey);
     return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); opener.current?.focus?.(); };
-  }, [open, onClose, busy]);
+  }, [open]);
 
   if (!open) return null;
   return (
