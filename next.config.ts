@@ -4,8 +4,12 @@ const supabaseHost = new URL(
   process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://suxazqgoumbeqyazornz.supabase.co",
 ).hostname;
 
+const demo = process.env.NEXT_PUBLIC_DEMO_DATA === "1";
+
 const nextConfig: NextConfig = {
   turbopack: {
+    // the offline demo client (sample orders, customers…) is only bundled for local previews
+    resolveAlias: { "@demo-client": demo ? "./src/lib/demoClient.ts" : "./src/lib/demoClientStub.ts" },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

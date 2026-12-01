@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { demoClient } from "@demo-client";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -14,8 +15,7 @@ let browser: SupabaseClient | null = null;
 export function browserClient(): SupabaseClient {
   if (!browser) {
     if (process.env.NEXT_PUBLIC_DEMO_DATA === "1") {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports -- demo-only module, kept out of normal builds
-      browser = require("./demoClient").demoClient() as unknown as SupabaseClient;
+      browser = demoClient() as unknown as SupabaseClient;
     } else browser = createClient(url, key);
   }
   return browser;
