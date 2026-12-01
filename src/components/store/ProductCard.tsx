@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { HeartIcon } from "@heroicons/react/24/outline";
+import { BellIcon, HeartIcon, ShoppingBagIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { HeartIcon as HeartSolid } from "@heroicons/react/24/solid";
 import type { Lang, Product, Variant } from "@/lib/types";
 import { pick } from "@/lib/types";
@@ -121,15 +121,11 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
           </div>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 px-0.5">
+      <div className="flex flex-1 flex-col gap-1 px-0.5">
         <Link href={href} title={name} className="block truncate text-[15px] font-semibold text-text md:text-base">{name}</Link>
-        <RatingLine lang={lang} rating={rating} />
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className={`text-base font-bold ${onSale ? "text-sale" : "text-text"}`}>{formatPrice(price, lang)}</span>
-            {onSale && <span className="text-[13px] text-muted line-through">{formatPrice(p.compare_price!, lang)}</span>}
-          </span>
-        <div className="flex flex-none gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
+        <div className="flex min-h-5 items-center justify-between gap-2 text-[13px] text-muted">
+          <span className="min-w-0 truncate"><RatingLine lang={lang} rating={rating} /></span>
+          <div className="flex flex-none gap-1.5" role="radiogroup" aria-label={t(`${colors.length} ألوان متاحة`, `${colors.length} colours available`)}>
           {colors.slice(0, 5).map((c, i) => (
             <button
               key={c.color_hex}
@@ -144,14 +140,22 @@ export function ProductCard({ product: p, lang, rating, sizes = "(min-width: 102
           ))}
         </div>
         </div>
-        <button
-          type="button"
-          onClick={quick}
-          aria-expanded={soldOut ? undefined : picking}
-          className={`mt-auto min-h-10 w-full rounded-full border-[1.5px] text-sm font-semibold transition-colors ${picking ? "border-text bg-text text-white" : "border-line bg-white text-text hover:border-text"}`}
-        >
-          {soldOut ? t("نبّهني لما يرجع", "Notify me") : picking ? t("إلغاء", "Cancel") : t("+ إضافة للسلة", "+ Add to cart")}
-        </button>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className={`text-[17px] font-bold ${onSale ? "text-sale" : "text-text"}`}>{formatPrice(price, lang)}</span>
+            {onSale && <span className="text-[13px] text-muted line-through">{formatPrice(p.compare_price!, lang)}</span>}
+          </span>
+          <button
+            type="button"
+            onClick={quick}
+            aria-expanded={soldOut ? undefined : picking}
+            aria-label={soldOut ? t(`نبّهني لما يرجع: ${name}`, `Notify me: ${name}`) : picking ? t("إلغاء", "Cancel") : t(`إضافة للسلة: ${name}`, `Add to cart: ${name}`)}
+            title={soldOut ? t("نبّهني لما يرجع", "Notify me") : t("إضافة للسلة", "Add to cart")}
+            className={`flex size-11 flex-none items-center justify-center rounded-full border-[1.5px] transition-colors ${picking ? "border-text bg-text text-white" : soldOut ? "border-line bg-white text-muted hover:border-text" : "border-text bg-white text-text hover:bg-text hover:text-white"}`}
+          >
+            {soldOut ? <BellIcon className="size-5" /> : picking ? <XMarkIcon className="size-5" /> : <ShoppingBagIcon className="size-5" />}
+          </button>
+        </div>
       </div>
     </article>
   );
