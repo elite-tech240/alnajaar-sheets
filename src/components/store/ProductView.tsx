@@ -102,11 +102,11 @@ export function ProductView({ lang, product: p, rating, catName, returnDays }: {
         <div className="flex flex-col gap-2">
           {catName && <span className="text-sm text-muted">{catName}{material ? ` · ${material}` : ""}</span>}
           <h1 className="m-0 text-[26px] leading-tight font-bold md:text-[34px]">{name}</h1>
-          <a href="#reviews" className="flex w-fit items-center gap-1.5 text-sm text-muted">
-            {rating && rating.n > 0 ? (
-              <><span className="flex text-gold" aria-hidden="true">{Array.from({ length: 5 }, (_, i) => <StarIcon key={i} className={`size-4 ${i < Math.round(rating.avg) ? "" : "text-line-2"}`} />)}</span>{rating.avg.toFixed(1)} · {t(`${rating.n} تقييم`, `${rating.n} reviews`)}</>
-            ) : t("لسه مفيش تقييمات — أول تقييم ممكن يكون منك", "No reviews yet — write the first one")}
-          </a>
+          {rating && rating.n > 0 && (
+            <a href="#reviews" className="flex w-fit items-center gap-1.5 text-sm text-muted">
+              <span className="flex text-gold" aria-hidden="true">{Array.from({ length: 5 }, (_, i) => <StarIcon key={i} className={`size-4 ${i < Math.round(rating.avg) ? "" : "text-line-2"}`} />)}</span>{rating.avg.toFixed(1)} · {t(`${rating.n} تقييم`, `${rating.n} reviews`)}
+            </a>
+          )}
         </div>
         <div className="flex flex-wrap items-baseline gap-3">
           <span className={`text-[26px] font-bold md:text-[28px] ${onSale ? "text-sale" : ""}`}>{formatPrice(price, lang)}</span>
@@ -253,22 +253,31 @@ export function ReviewForm({ lang, productId }: { lang: Lang; productId: string 
     const name = String(f.get("name") ?? "").trim();
     const body = String(f.get("body") ?? "").trim();
     const city = String(f.get("city") ?? "").trim();
+    const order = String(f.get("order") ?? "").replace(/\D/g, "");
+    const phone = String(f.get("phone") ?? "").replace(/\s/g, "");
     const er: Record<string, string> = {};
+    if (!order) er.order = t("رقم الطلب مطلوب", "Enter your order number");
+    if (!/^01[0125][0-9]{8}$/.test(phone)) er.phone = t("رقم الموبايل اللي طلبت بيه (11 رقم)", "The mobile number you ordered with (11 digits)");
     if (!rating) er.rating = t("عدد النجوم مطلوب", "Choose a star rating");
     if (name.length < 2) er.name = t("الاسم مطلوب", "Enter your name");
     if (body.length < 5) er.body = t("الرأي لازم يكون سطر على الأقل", "Write at least a short sentence");
     setErrs(er);
     if (Object.keys(er).length) return;
     setState("busy");
-    const { error } = await browserClient().from("reviews").insert({ product_id: productId, name, city: city || null, rating, body });
+    const { error } = await browserClient().rpc("submit_review", { p_order: Number(order), p_phone: phone, p_product: productId, p_name: name, p_city: city || null, p_rating: rating, p_body: body });
     if (error) {
       setState("idle");
-      return setErrs({ form: t("مقدرناش نبعت تقييمك دلوقتي. ممكن المحاولة تاني بعد شوية.", "We couldn't send your review right now. Please try again shortly.") });
+      const m = error.message;
+      return setErrs({ form: m.includes("order_not_found") ? t("مش لاقيين طلب بالرقم والموبايل دول. اتأكد من رقم الطلب اللي في رسالة التأكيد.", "We couldn't find an order with that number and mobile. Check the number in your confirmation message.")
+        : m.includes("not_in_order") ? t("المنتج ده مش في الطلب ده. التقييم متاح بس للي اشترى المنتج.", "This product isn't in that order. Only customers who bought it can review it.")
+        : m.includes("already_reviewed") ? t("اتبعت تقييم للمنتج ده من الطلب ده قبل كده. شكراً!", "A review for this product from that order was already sent. Thank you!")
+        : m.includes("order_cancelled") ? t("الطلب ده اتلغى، فمينفعش يتقيّم.", "That order was cancelled, so it can't be reviewed.")
+        : t("مقدرناش نبعت تقييمك دلوقتي. ممكن المحاولة تاني بعد شوية.", "We couldn't send your review right now. Please try again shortly.") });
     }
     setState("done");
   }
 
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={BTN_S}>{t("كتابة تقييم", "Write a review")}</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={BTN_S}>{t("اشتريت المنتج ده؟ اكتب تقييم", "Bought this? Write a review")}</button>;
   if (state === "done") return <p role="status" className="m-0 rounded-xl bg-ok-bg px-5 py-4 font-semibold text-ok">{t("شكراً! تقييمك هيظهر بعد المراجعة.", "Thank you! Your review will appear after it's checked.")}</p>;
   return (
     <form onSubmit={submit} noValidate className="flex w-full max-w-[560px] flex-col gap-4 rounded-2xl border border-line p-5">
@@ -283,6 +292,11 @@ export function ReviewForm({ lang, productId }: { lang: Lang; productId: string 
         </div>
         {errs.rating && <p id="rv-r" className="m-0 text-sm text-sale">{errs.rating}</p>}
       </fieldset>
+      <p className="m-0 text-sm text-muted">{t("التقييم للي اشترى المنتج بس. اكتب رقم الطلب والموبايل اللي طلبت بيه.", "Reviews are for customers who bought this product. Enter your order number and the mobile you ordered with.")}</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("رقم الطلب", "Order number")}<input name="order" inputMode="numeric" placeholder="1048" dir="ltr" aria-invalid={!!errs.order} className={INPUT} />{errs.order && <span className="text-sale">{errs.order}</span>}</label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("الموبايل", "Mobile")}<input name="phone" type="tel" inputMode="numeric" autoComplete="tel" placeholder="01X XXXX XXXX" dir="ltr" aria-invalid={!!errs.phone} className={INPUT} />{errs.phone && <span className="text-sale">{errs.phone}</span>}</label>
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm font-medium">{t("الاسم", "Name")}<input name="name" autoComplete="name" aria-invalid={!!errs.name} className={INPUT} />{errs.name && <span className="text-sale">{errs.name}</span>}</label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">{t("المدينة (اختياري)", "City (optional)")}<input name="city" autoComplete="address-level2" className={INPUT} /></label>

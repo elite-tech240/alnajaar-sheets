@@ -48,15 +48,12 @@ export default async function ProductPage({ params }: PageProps<"/[lang]/p/[slug
         <p className="m-0 text-sm text-muted">{t("كل المقاسات بالسنتيمتر · الملاية بتناسب مراتب لحد 30 سم ارتفاع", "All sizes in centimetres · Fitted sheets suit mattresses up to 30 cm deep")}</p>
       </section>
 
-      <div id="reviews" className="scroll-mt-6">
-        {reviews.length ? <Reviews lang={lang} reviews={reviews} /> : (
-          <section aria-labelledby="rev-h" className={`${WRAP} flex flex-col gap-2 pt-14 md:pt-24`}>
-            <h2 id="rev-h" className={H2}>{t("آراء العملاء", "Customer reviews")}</h2>
-            <p className="m-0 text-muted">{t("لسه مفيش تقييمات للمنتج ده.", "No reviews for this product yet.")}</p>
-          </section>
-        )}
-        <div className={`${WRAP} pt-5`}><ReviewForm lang={lang} productId={p.id} /></div>
-      </div>
+      {reviews.length > 0 && (
+        <div id="reviews" className="scroll-mt-6">
+          <Reviews lang={lang} reviews={reviews} />
+          <div className={`${WRAP} pt-5`}><ReviewForm lang={lang} productId={p.id} /></div>
+        </div>
+      )}
 
       {related.length > 0 && (
         <section aria-labelledby="rel-h" className={`${WRAP} flex flex-col gap-6 pt-14 md:pt-24`}>
