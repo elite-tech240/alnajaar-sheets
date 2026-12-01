@@ -106,3 +106,16 @@ button {
 html { scroll-behavior: smooth; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes loading { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
+
+/* Native dropdowns: our own chevron with breathing room, instead of the browser arrow stuck to the border */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235E5E5E' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m19.5 8.25-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  background-position: right 14px center;
+  padding-inline-end: 42px !important;
+}
+[dir="rtl"] select { background-position: left 14px center; }
+select::-ms-expand { display: none; }
