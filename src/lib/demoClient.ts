@@ -26,7 +26,8 @@ function seed() {
   const statuses = ["new", "new", "packed", "shipped", "delivered", "delivered", "delivered", "cancelled"];
   db.orders = [];
   db.order_items = [];
-  for (let i = 0; i < 26; i++) {
+  const srcs = ["website", "facebook", "instagram", "website", "whatsapp", "tiktok", "phone", "website"];
+  for (let i = 0; i < 64; i++) {
     const created = new Date(Date.now() - i * 19 * 3600_000).toISOString();
     const p = DEMO_PRODUCTS[i % DEMO_PRODUCTS.length];
     const v = p.variants![i % p.variants!.length];
@@ -34,7 +35,7 @@ function seed() {
     const sub = Number(v.price ?? p.price) * qty;
     const ship = sub >= 1500 ? 0 : 60;
     const id = rid();
-    db.orders.push({ id, order_number: 1048 - i, customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], zone_id: `z${(i % 4) + 1}`, lang: "ar", payment_method: i % 6 === 1 ? "instapay" : "cod", area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
+    db.orders.push({ id, order_number: 1086 - i, source: srcs[i % srcs.length], customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], zone_id: `z${(i % 4) + 1}`, lang: "ar", payment_method: i % 6 === 1 ? "instapay" : "cod", area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
     db.order_items.push({ id: rid(), order_id: id, product_id: p.id, variant_id: v.id, name_ar: p.name_ar, name_en: p.name_en, variant_label: `${v.size_ar} · ${v.color_ar}`, unit_price: Number(v.price ?? p.price), qty, line_total: sub });
   }
   db.reviews = [
@@ -50,6 +51,17 @@ function seed() {
   ];
   db.customers = [{ phone: "01012345673", name: "محمد حسن", email: null, notes: "بيفضّل التوصيل بعد العصر", block_cod: false, created_at: new Date().toISOString() }];
   db.team_invites = [];
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  db.admin_logs = [
+    { id: 9, created_at: ago(4), actor: "demo", actor_label: "Nora", action: "update", entity: "orders", entity_id: db.orders[1].id, label: `#${db.orders[1].order_number}`, changes: { status: ["new", "packed"] } },
+    { id: 8, created_at: ago(18), actor: null, actor_label: null, action: "insert", entity: "orders", entity_id: db.orders[0].id, label: `#${db.orders[0].order_number}`, changes: null },
+    { id: 7, created_at: ago(55), actor: "demo", actor_label: "Nora", action: "update", entity: "products", entity_id: "p1", label: "طقم ملايات قطن مطرّز", changes: { price: [1450, 1290], is_active: [false, true] } },
+    { id: 6, created_at: ago(120), actor: "m2", actor_label: "ahmed.orders", action: "update", entity: "orders", entity_id: db.orders[3].id, label: `#${db.orders[3].order_number}`, changes: { confirmed_at: [null, ago(120)] } },
+    { id: 5, created_at: ago(300), actor: "demo", actor_label: "Nora", action: "update", entity: "store_settings", entity_id: "store", label: "store", changes: { payments: true, tiktok: true } },
+    { id: 4, created_at: ago(1500), actor: "demo", actor_label: "Nora", action: "insert", entity: "coupons", entity_id: "c9", label: "WINTER15", changes: null },
+    { id: 3, created_at: ago(1600), actor: "demo", actor_label: "Nora", action: "delete", entity: "shipping_zones", entity_id: "z9", label: "أسوان", changes: null },
+    { id: 2, created_at: ago(1700), actor: "demo", actor_label: "Nora", action: "insert", entity: "admins", entity_id: "m2", label: "Ahmed", changes: null },
+  ];
   db.store_settings = [];
   db.subscribers = [];
 }
@@ -102,6 +114,13 @@ class Query implements PromiseLike<Res> {
   is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
   order(c: string, o?: { ascending?: boolean }) { this.sorts.push([c, o?.ascending !== false]); return this; }
   limit(n: number) { this.lim = n; return this; }
+  private off = 0;
+  range(a: number, b: number) { this.off = a; this.lim = b - a + 1; return this; }
+  or(expr: string) {
+    const parts = expr.split(",").map((x) => x.match(/^(\w+)\.ilike\.%(.*)%$/)).filter(Boolean) as RegExpMatchArray[];
+    this.filters.push((r) => parts.some(([, c, v]) => String(r[c] ?? "").toLowerCase().includes(v.toLowerCase())));
+    return this;
+  }
   maybeSingle() { this.singleMode = "maybe"; return this; }
   single() { this.singleMode = "one"; return this; }
 
@@ -126,7 +145,7 @@ class Query implements PromiseLike<Res> {
     }
     for (const [c, asc] of [...this.sorts].reverse()) rows = [...rows].sort((a, b) => ((a[c] as number) > (b[c] as number) ? 1 : (a[c] as number) < (b[c] as number) ? -1 : 0) * (asc ? 1 : -1));
     const count = rows.length;
-    if (this.lim !== null) rows = rows.slice(0, this.lim);
+    if (this.lim !== null) rows = rows.slice(this.off, this.off + this.lim);
     if (this.mode !== "select" && !this.returning) return { data: null, error: null, count };
     let data: unknown = this.head ? null : embed(this.table, rows, this.sel);
     if (this.singleMode) data = (data as Row[])[0] ?? null;
@@ -161,7 +180,7 @@ function placeOrder(c: Row, items: { variant_id: string; qty: number }[], coupon
   const shipping = cr?.ok && cr.kind === "free_ship" ? 0 : ship;
   const num = Math.max(1000, ...db.orders.map((o) => o.order_number as number)) + 1;
   const id = rid();
-  db.orders.unshift({ id, order_number: num, customer_name: c.name, phone: c.phone, email: null, governorate: zone?.name_ar ?? "", area: c.area, address: c.address, notes: c.notes || null, payment_method: "cod", status: "new", payment_status: "pending", gift_wrap: !!c.gift_wrap, subtotal: sub, shipping, discount: disc, total: sub - disc + shipping, coupon_code: cr?.ok ? cr.code : null, cancel_reason: null, created_at: new Date().toISOString() });
+  db.orders.unshift({ id, order_number: num, customer_name: c.name, phone: c.phone, email: null, governorate: zone?.name_ar ?? "", area: c.area, address: c.address, notes: c.notes || null, payment_method: "cod", status: "new", payment_status: "pending", gift_wrap: !!c.gift_wrap, subtotal: sub, shipping, discount: disc, total: sub - disc + shipping, coupon_code: cr?.ok ? cr.code : null, cancel_reason: null, source: c.source ?? "website", created_at: new Date().toISOString() });
   lines.forEach((l) => db.order_items.push({ ...l, order_id: id }));
   return { data: { order_number: num }, error: null };
 }

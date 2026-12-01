@@ -7,7 +7,7 @@ import { browserClient, imageUrl } from "@/lib/supabase";
 import type { Product, Review } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { ReviewCard, SOURCE_LABEL, type ReviewSource } from "@/components/ReviewCard";
-import { btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, SetupNotice, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, Pager, rowProps, Select, SetupNotice, Skeleton, Switch, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
 const MAX_PINS = 3;
 const SOURCES: ReviewSource[] = ["facebook", "instagram", "tiktok", "whatsapp", "site"];
@@ -116,6 +116,7 @@ export default function Reviews() {
   const all = list ?? [];
   const bySrc = src === "all" ? all : all.filter((r) => (r.source ?? "site") === src);
   const visible = tab === "all" ? bySrc : bySrc.filter((r) => r.status === tab);
+  const paged = usePaged(visible, `${tab}|${src}`);
   const count = (s: Review["status"]) => bySrc.filter((r) => r.status === s).length;
   const tone: Record<Review["status"], string> = { pending: "bg-[#FBEFD5] text-[#7A5300]", published: "bg-ok-bg text-ok", hidden: "bg-soft text-muted" };
   const label: Record<Review["status"], string> = { pending: tr("مستني مراجعة", "Pending"), published: tr("منشور", "Published"), hidden: tr("مخفي", "Hidden") };
@@ -136,8 +137,8 @@ export default function Reviews() {
         <Card><Empty icon={<StarIcon className="size-7" />} title={tab === "pending" ? tr("مفيش تقييمات مستنية مراجعة", "No reviews waiting") : tr("مفيش تقييمات هنا", "No reviews here")} action={<button type="button" onClick={() => open(undefined, src === "all" ? "facebook" : src)} className={btn.secondary}><PlusIcon className="size-[18px]" />{tr("إضافة تقييم", "Add review")}</button>} /></Card>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 lg:grid-cols-2 2xl:grid-cols-3">
-          {visible.map((r) => (
-            <li key={r.id} className="flex flex-col gap-2.5 rounded-2xl border border-line bg-white p-3">
+          {paged.slice.map((r) => (
+            <li key={r.id} {...rowProps(() => open(r), tr(`تعديل تقييم ${r.name}`, `Edit ${r.name}'s review`), "flex flex-col gap-2.5 rounded-2xl border border-line bg-white p-3 hover:!bg-white hover:border-line-2")}>
               <div className="flex flex-wrap items-center gap-2 px-1 text-xs">
                 <span className={`rounded-full px-2.5 py-1 font-semibold ${tone[r.status]}`}>{label[r.status]}</span>
                 {r.pinned && <span className="rounded-full bg-ink px-2.5 py-1 font-semibold text-gold-light">{tr("مثبّت", "Pinned")}</span>}
@@ -160,6 +161,7 @@ export default function Reviews() {
           ))}
         </ul>
       )}
+      {list && <div className="mt-4 overflow-hidden rounded-2xl bg-white empty:hidden"><Pager {...paged} onPage={paged.setPage} tr={tr} /></div>}
 
       <Modal open={!!d} onClose={() => setDraft(null)} busy={busy} width={900} title={d?.id ? tr("تعديل تقييم", "Edit review") : tr("إضافة تقييم", "Add review")} footer={<>
         <button type="button" onClick={() => setDraft(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
@@ -190,7 +192,7 @@ export default function Reviews() {
                   <div className="flex">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-pressed={d.rating === n} aria-label={tr(`${n} من 5`, `${n} out of 5`)} onClick={() => set("rating", n)} className="flex size-11 items-center justify-center"><StarSolid className={`size-7 ${n <= d.rating ? "text-gold" : "text-line-2"}`} /></button>)}</div>
                 </fieldset>
                 <Field label={d.source === "whatsapp" ? tr("نص الرسالة", "Message text") : d.source === "site" ? tr("نص التقييم", "Review text") : tr("نص التعليق", "Comment text")} required error={errs.body} span htmlFor="rv-body"><textarea id="rv-body" rows={4} maxLength={1000} value={d.body} onChange={(e) => set("body", e.target.value)} aria-invalid={!!errs.body} className={`${inputCls} h-auto py-2.5`} /></Field>
-                <Field label={tr("المنتج (اختياري)", "Product (optional)")} htmlFor="rv-prod"><select id="rv-prod" value={d.product_id} onChange={(e) => set("product_id", e.target.value)} className={inputCls}><option value="">{tr("تقييم عام", "General review")}</option>{products.map((p) => <option key={p.id} value={p.id}>{lang === "ar" ? p.name_ar : p.name_en}</option>)}</select></Field>
+                <Field label={tr("المنتج (اختياري)", "Product (optional)")} htmlFor="rv-prod"><Select id="rv-prod" value={d.product_id} onChange={(v) => set("product_id", v)} searchPlaceholder={tr("بحث عن منتج…", "Search products…")} empty={tr("مفيش نتايج", "No results")} options={[{ value: "", label: tr("تقييم عام", "General review") }, ...products.map((p) => ({ value: p.id, label: lang === "ar" ? p.name_ar : p.name_en }))]} /></Field>
                 <Field label={tr("التاريخ", "Date")} htmlFor="rv-date"><TextInput id="rv-date" type="date" value={d.date} onChange={(v) => set("date", v)} ltr /></Field>
                 {d.source !== "site" && d.source !== "whatsapp" && <Field label={tr("رابط البوست أو الفيديو (اختياري)", "Post or video link (optional)")} error={errs.source_url} span htmlFor="rv-url"><TextInput id="rv-url" value={d.source_url} onChange={(v) => set("source_url", v)} error={errs.source_url} placeholder="https://" ltr /></Field>}
                 <Field label={d.source === "whatsapp" ? tr("ردّكم في الشات (اختياري)", "Your reply in the chat (optional)") : tr("ردّ المتجر (اختياري)", "Store reply (optional)")} span htmlFor="rv-reply"><TextInput id="rv-reply" value={d.reply} onChange={(v) => set("reply", v)} /></Field>

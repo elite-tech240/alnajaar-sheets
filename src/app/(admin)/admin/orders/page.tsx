@@ -11,7 +11,8 @@ import type { OrderStatus, Product, Zone } from "@/lib/types";
 import { DEFAULT_STORE, withDefaults, type StoreInfo } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { Invoice, downloadInvoice, printInvoice, type InvoiceItem, type InvoiceOrder } from "@/components/admin/Invoice";
-import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, fmtDate, inputCls, Modal, PageHead, SearchBox, Skeleton, STATUSES, statusLabel, statusTone, TextInput, useToast } from "@/components/admin/ui";
+import { ORDER_SOURCES, SOURCE_NAME, SourceChip, SourceMark, type OrderSource } from "@/components/admin/OrderSource";
+import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, fmtDate, inputCls, Modal, PageHead, Pager, SearchBox, Select, Skeleton, STATUSES, statusLabel, statusTone, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
 const FLOW: OrderStatus[] = ["new", "packed", "shipped", "delivered"];
 const PHONE_RE = /^01[0125][0-9]{8}$/;
@@ -59,6 +60,7 @@ function OrdersInner() {
   const [store, setStore] = useState<StoreInfo>(DEFAULT_STORE);
   const [tab, setTab] = useState<OrderStatus | "all">((params.get("status") as OrderStatus) || "all");
   const [q, setQ] = useState("");
+  const [src, setSrc] = useState<string>(params.get("source") ?? "");
   const [selId, setSelId] = useState<string | null>(params.get("id"));
   const [saving, setSaving] = useState(false);
   const [cancel, setCancel] = useState(false);
@@ -87,10 +89,12 @@ function OrdersInner() {
   const counts = useMemo(() => Object.fromEntries(STATUSES.map((s) => [s, (orders ?? []).filter((o) => o.status === s).length])) as Record<OrderStatus, number>, [orders]);
   const visible = (orders ?? []).filter((o) => {
     if (tab !== "all" && o.status !== tab) return false;
+    if (src && (o.source ?? "website") !== src) return false;
     const s = q.trim().replace(/^#/, "").toLowerCase();
     return !s || String(o.order_number).includes(s) || o.phone.includes(s) || o.customer_name.toLowerCase().includes(s);
   });
-  const sel = (orders ?? []).find((o) => o.id === selId) ?? visible[0] ?? null;
+  const paged = usePaged(visible, `${tab}|${src}|${q}`);
+  const sel = (orders ?? []).find((o) => o.id === selId) ?? paged.slice[0] ?? null;
   const storeName = store.name.ar;
 
   async function update(patch: Record<string, unknown>, msg: string, id = sel?.id) {
@@ -157,7 +161,7 @@ function OrdersInner() {
   const detail = sel && (
     <Card className="flex flex-col gap-4 lg:max-h-[calc(100dvh-120px)] lg:overflow-y-auto">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col"><h2 className="m-0 text-xl font-bold">{tr(`طلب #${sel.order_number}`, `Order #${sel.order_number}`)}</h2><span className="text-sm text-muted">{fmtDate(sel.created_at, lang)} · {tr(`${(sel.order_items ?? []).length} منتج`, `${(sel.order_items ?? []).length} items`)}{sel.edited_at ? tr(" · اتعدّل", " · edited") : ""}</span></div>
+        <div className="flex flex-col"><h2 className="m-0 text-xl font-bold">{tr(`طلب #${sel.order_number}`, `Order #${sel.order_number}`)}</h2><span className="mt-1 mb-0.5"><SourceChip s={sel.source ?? "website"} lang={lang} /></span><span className="text-sm text-muted">{fmtDate(sel.created_at, lang)} · {tr(`${(sel.order_items ?? []).length} منتج`, `${(sel.order_items ?? []).length} items`)}{sel.edited_at ? tr(" · اتعدّل", " · edited") : ""}</span></div>
         <div className="flex items-center gap-2"><Badge className={statusTone[sel.status]}>{statusLabel(sel.status, tr)}</Badge><button type="button" onClick={() => setMobileDetail(false)} aria-label={tr("إغلاق التفاصيل", "Close details")} className={`${btn.icon} lg:hidden`}><XMarkIcon className="size-5" /></button></div>
       </div>
 
@@ -244,7 +248,8 @@ function OrdersInner() {
         <button type="button" onClick={() => setForm({ mode: "new" })} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("طلب جديد", "New order")}</button>
       </>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو اسم العميل…", "Search by order number or customer…")} label={tr("بحث في الطلبات", "Search orders")} />
+        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو الموبايل…", "Search by order number, name or mobile…")} label={tr("بحث في الطلبات", "Search orders")} count={tr(`${visible.length} نتيجة`, `${visible.length} results`)} />
+        <Select pill value={src} onChange={setSrc} label={tr("المنصة", "Platform")} searchable={false} options={[{ value: "", label: tr("كل المنصات", "All platforms") }, ...ORDER_SOURCES.map((x) => ({ value: x, label: SOURCE_NAME[x][lang === "ar" ? 0 : 1], hint: String((orders ?? []).filter((o) => (o.source ?? "website") === x).length) }))]} />
         <Chips label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
       </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -253,13 +258,14 @@ function OrdersInner() {
             <Empty icon={<ClipboardDocumentListIcon className="size-7" />} title={orders.length ? tr("مفيش طلبات بالفلتر ده", "No orders match this filter") : tr("لسه مفيش طلبات", "No orders yet")} text={orders.length ? undefined : tr("أول ما حد يطلب من المتجر، الطلب هيظهر هنا.", "As soon as someone orders, it shows up here.")} />
           ) : (
             <table className="w-full border-collapse text-[15px]">
-              <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("الطلب", "Order"), tr("التاريخ", "Date"), tr("العميل", "Customer"), tr("التأكيد", "Confirmed"), tr("الحالة", "Status"), tr("الإجمالي", "Total")].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
+              <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("الطلب", "Order"), tr("التاريخ", "Date"), tr("العميل", "Customer"), tr("المنصة", "Platform"), tr("التأكيد", "Confirmed"), tr("الحالة", "Status"), tr("الإجمالي", "Total")].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
               <tbody>
-                {visible.map((o) => (
-                  <tr key={o.id} onClick={() => { setSelId(o.id); setMobileDetail(true); }} aria-selected={sel?.id === o.id} className={`grid cursor-pointer grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0 ${sel?.id === o.id ? "bg-gold-pale/40" : "hover:bg-soft/60"}`}>
-                    <td className="md:px-4 md:py-3.5"><button type="button" onClick={(e) => { e.stopPropagation(); setSelId(o.id); setMobileDetail(true); }} className="font-bold underline underline-offset-2">#{o.order_number}</button></td>
+                {paged.slice.map((o) => (
+                  <tr key={o.id} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { setSelId(o.id); setMobileDetail(true); } }} onClick={() => { setSelId(o.id); setMobileDetail(true); }} aria-selected={sel?.id === o.id} className={`grid cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0 ${sel?.id === o.id ? "bg-gold-pale/40" : "hover:bg-soft/60"}`}>
+                    <td className="md:px-4 md:py-3.5"><span className="flex items-center gap-2"><span className="md:hidden"><SourceMark s={o.source ?? "website"} size="size-6" /></span><b>#{o.order_number}</b></span></td>
                     <td className="order-3 text-sm text-muted md:order-none md:px-4 md:py-3.5 md:text-[15px] md:text-text">{fmtDate(o.created_at, lang)}</td>
                     <td className="order-4 col-span-2 md:order-none md:px-4 md:py-3.5"><span className="block truncate">{o.customer_name}</span></td>
+                    <td className="hidden md:table-cell md:px-4 md:py-3.5"><span className="flex items-center gap-2 text-sm" title={SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1]}><SourceMark s={o.source ?? "website"} />{SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1]}</span></td>
                     <td className="hidden md:table-cell md:px-4 md:py-3.5">{o.status === "cancelled" ? <span className="text-muted">—</span> : o.confirmed_at ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-ok"><CheckBadgeIcon className="size-[18px]" />{tr("اتبعت", "Sent")}</span> : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#7A5300]"><ClockIcon className="size-[18px]" />{tr("مستني", "Pending")}</span>}</td>
                     <td className="order-2 justify-self-end md:order-none md:px-4 md:py-3.5"><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge></td>
                     <td className="order-5 justify-self-end font-semibold md:order-none md:px-4 md:py-3.5">{formatPrice(Number(o.total), lang)}</td>
@@ -268,6 +274,7 @@ function OrdersInner() {
               </tbody>
             </table>
           )}
+          <Pager {...paged} onPage={paged.setPage} tr={tr} />
         </Card>
         <div className="hidden lg:sticky lg:top-[88px] lg:block">{detail}</div>
       </div>
@@ -282,11 +289,8 @@ function OrdersInner() {
         <button type="button" onClick={doCancel} disabled={saving} className={btn.danger}>{saving ? tr("بنلغي…", "Cancelling…") : tr("إلغاء الطلب", "Cancel order")}</button>
       </>}>
         <Field label={tr("سبب الإلغاء", "Reason")} required error={reasonErr} htmlFor="c-reason">
-          <select id="c-reason" value={isPreset ? reason : reason ? "other" : ""} onChange={(e) => { setReason(e.target.value === "other" ? " " : e.target.value); setReasonErr(""); }} aria-invalid={!!reasonErr} className={inputCls}>
-            <option value="">{tr("اختيار السبب", "Choose a reason")}</option>
-            {REASONS.map(([ar, en]) => <option key={ar} value={ar}>{lang === "ar" ? ar : en}</option>)}
-            <option value="other">{tr("سبب تاني", "Other reason")}</option>
-          </select>
+          <Select id="c-reason" value={isPreset ? reason : reason ? "other" : ""} onChange={(v) => { setReason(v === "other" ? " " : v); setReasonErr(""); }} invalid={!!reasonErr} placeholder={tr("اختيار السبب", "Choose a reason")} searchable={false}
+            options={[...REASONS.map(([ar, en]) => ({ value: ar, label: lang === "ar" ? ar : en })), { value: "other", label: tr("سبب تاني", "Other reason") }]} />
         </Field>
         {reason && !isPreset && <Field label={tr("السبب بالتفصيل", "Details")} htmlFor="c-other"><TextInput id="c-other" value={reason.trimStart()} onChange={(v) => { setReason(v || " "); setReasonErr(""); }} /></Field>}
         <label className="flex min-h-11 items-center gap-3 text-[15px]"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} className="size-5 accent-ink" />{tr("رجوع الكمية للمخزون", "Return the items to stock")}</label>
@@ -339,7 +343,7 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
   const editing = state?.mode === "edit" ? state.order : null;
   const [products, setProducts] = useState<Product[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
-  const [f, setF] = useState({ name: "", phone: "", zone: "", area: "", address: "", notes: "" });
+  const [f, setF] = useState({ name: "", phone: "", zone: "", area: "", address: "", notes: "", source: "phone" as OrderSource });
   const [lines, setLines] = useState<Line[]>([]);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -354,10 +358,10 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
       setZones(zs);
       if (state.mode === "edit") {
         const o = state.order;
-        setF({ name: o.customer_name, phone: o.phone, zone: o.zone_id ?? zs.find((x) => x.name_ar === o.governorate)?.id ?? zs[0]?.id ?? "", area: o.area, address: o.address, notes: o.notes ?? "" });
+        setF({ name: o.customer_name, phone: o.phone, zone: o.zone_id ?? zs.find((x) => x.name_ar === o.governorate)?.id ?? zs[0]?.id ?? "", area: o.area, address: o.address, notes: o.notes ?? "", source: o.source ?? "website" });
         setLines((o.order_items ?? []).map((i) => ({ key: Math.random().toString(36), product_id: i.product_id ?? ps.find((x) => x.variants?.some((v) => v.id === i.variant_id))?.id ?? "", variant_id: i.variant_id ?? "", qty: i.qty })));
       } else {
-        setF({ name: "", phone: "", zone: zs.find((x) => x.is_active)?.id ?? "", area: "", address: "", notes: "" });
+        setF({ name: "", phone: "", zone: zs.find((x) => x.is_active)?.id ?? "", area: "", address: "", notes: "", source: "phone" });
         setLines([newLine()]);
       }
     });
@@ -365,7 +369,7 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
     setErrs({});
   }, [state]);
 
-  const set = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); if (errs[k]) setErrs((e) => ({ ...e, [k]: "" })); };
+  const set = (k: Exclude<keyof typeof f, "source">, v: string) => { setF((x) => ({ ...x, [k]: v })); if (errs[k]) setErrs((e) => ({ ...e, [k]: "" })); };
   const variantOf = (l: Line) => products.find((p) => p.id === l.product_id)?.variants?.find((v) => v.id === l.variant_id);
   // when editing, the items already in the order count as available stock
   const held = (variantId: string) => (editing?.order_items ?? []).filter((i) => i.variant_id === variantId).reduce((a, i) => a + i.qty, 0);
@@ -394,7 +398,7 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
     if (Object.keys(e).length) return;
     setBusy(true);
     const sb = browserClient();
-    const customer = { name: f.name.trim(), phone: f.phone.replace(/\s/g, ""), email: "", zone_id: f.zone, area: f.area.trim(), address: f.address.trim(), notes: f.notes.trim(), gift_wrap: editing?.gift_wrap ?? false, lang: editing?.lang ?? lang, payment: "cod" };
+    const customer = { name: f.name.trim(), phone: f.phone.replace(/\s/g, ""), email: "", zone_id: f.zone, area: f.area.trim(), address: f.address.trim(), notes: f.notes.trim(), gift_wrap: editing?.gift_wrap ?? false, lang: editing?.lang ?? lang, payment: "cod", source: f.source };
     const items = valid.map((l) => ({ variant_id: l.variant_id, qty: l.qty }));
     const res = editing
       ? await sb.rpc("admin_update_order", { p_order: editing.id, p_customer: customer, p_items: items })
@@ -408,15 +412,25 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
   }
 
   return (
-    <Modal open={!!state} onClose={onClose} busy={busy} width={780} title={editing ? tr(`تعديل طلب #${editing.order_number}`, `Edit order #${editing.order_number}`) : tr("طلب جديد (تليفون أو واتساب)", "New order (phone or WhatsApp)")} intro={editing ? tr("بعد الحفظ، المخزون والإجمالي بيتحسبوا من جديد، وهيظهر اختيار إرسال تأكيد جديد للعميل على واتساب.", "After saving, stock and totals are recalculated and you'll be offered to send the customer a new WhatsApp confirmation.") : undefined} footer={<>
+    <Modal open={!!state} onClose={onClose} busy={busy} width={780} title={editing ? tr(`تعديل طلب #${editing.order_number}`, `Edit order #${editing.order_number}`) : tr("طلب جديد", "New order")} intro={editing ? tr("بعد الحفظ، المخزون والإجمالي بيتحسبوا من جديد، وهيظهر اختيار إرسال تأكيد جديد للعميل على واتساب.", "After saving, stock and totals are recalculated and you'll be offered to send the customer a new WhatsApp confirmation.") : undefined} footer={<>
       <span className="me-auto text-[15px]">{tr("الإجمالي التقريبي: ", "Estimated total: ")}<b>{formatPrice(subtotal + ship, lang)}</b></span>
       <button type="button" onClick={onClose} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
       <button type="button" onClick={submit} disabled={busy} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : editing ? tr("حفظ التعديل", "Save changes") : tr("تسجيل الطلب", "Place order")}</button>
     </>}>
+      <fieldset className="m-0 border-0 p-0">
+        <legend className="mb-2 text-[15px] font-bold">{tr("الطلب جه منين؟", "Where did the order come from?")}</legend>
+        <div role="radiogroup" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {ORDER_SOURCES.map((x) => (
+            <button key={x} type="button" role="radio" aria-checked={f.source === x} onClick={() => setF((v) => ({ ...v, source: x }))} className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-semibold transition-colors ${f.source === x ? "border-ink bg-soft" : "border-line hover:border-line-2"}`}>
+              <SourceMark s={x} size="size-8" />{SOURCE_NAME[x][lang === "ar" ? 0 : 1]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <Field label={tr("اسم العميل", "Customer name")} required error={errs.name} htmlFor="n-name"><TextInput id="n-name" value={f.name} onChange={(v) => set("name", v)} error={errs.name} autoComplete="off" /></Field>
         <Field label={tr("الموبايل", "Mobile")} required error={errs.phone} htmlFor="n-phone"><TextInput id="n-phone" type="tel" inputMode="numeric" value={f.phone} onChange={(v) => set("phone", v)} error={errs.phone} placeholder="01X XXXX XXXX" ltr /></Field>
-        <Field label={tr("المحافظة", "Governorate")} required error={errs.zone} htmlFor="n-zone"><select id="n-zone" value={f.zone} onChange={(e) => set("zone", e.target.value)} className={inputCls}>{zones.map((z) => <option key={z.id} value={z.id}>{lang === "ar" ? z.name_ar : z.name_en} — {formatPrice(Number(z.fee), lang)}</option>)}</select></Field>
+        <Field label={tr("المحافظة", "Governorate")} required error={errs.zone} htmlFor="n-zone"><Select id="n-zone" value={f.zone} onChange={(v) => set("zone", v)} invalid={!!errs.zone} placeholder={tr("اختيار المحافظة", "Choose a governorate")} searchPlaceholder={tr("بحث عن محافظة…", "Search governorates…")} empty={tr("مفيش نتايج", "No results")} options={zones.map((z) => ({ value: z.id, label: lang === "ar" ? z.name_ar : z.name_en, hint: Number(z.fee) ? formatPrice(Number(z.fee), lang) : tr("مجاني", "Free") }))} /></Field>
         <Field label={tr("المنطقة", "Area")} required error={errs.area} htmlFor="n-area"><TextInput id="n-area" value={f.area} onChange={(v) => set("area", v)} error={errs.area} /></Field>
         <Field label={tr("العنوان بالتفصيل", "Full address")} required error={errs.address} span htmlFor="n-addr"><TextInput id="n-addr" value={f.address} onChange={(v) => set("address", v)} error={errs.address} /></Field>
       </div>
@@ -427,14 +441,10 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
           const v = variantOf(l);
           return (
             <div key={l.key} className="grid grid-cols-1 items-center gap-2 rounded-xl border border-line p-2.5 sm:grid-cols-[1.4fr_1.2fr_80px_auto_auto]">
-              <select value={l.product_id} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, product_id: e.target.value, variant_id: "" } : x)))} aria-label={tr(`المنتج ${i + 1}`, `Product ${i + 1}`)} className={inputCls}>
-                <option value="">{tr("اختيار المنتج", "Choose a product")}</option>
-                {products.map((x) => <option key={x.id} value={x.id}>{lang === "ar" ? x.name_ar : x.name_en}</option>)}
-              </select>
-              <select value={l.variant_id} disabled={!p} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, variant_id: e.target.value } : x)))} aria-label={tr(`المقاس واللون ${i + 1}`, `Size and colour ${i + 1}`)} className={inputCls}>
-                <option value="">{tr("المقاس واللون", "Size and colour")}</option>
-                {(p?.variants ?? []).map((x) => { const a = avail(x.id, x.stock); return <option key={x.id} value={x.id} disabled={a < 1}>{lang === "ar" ? `${x.size_ar} · ${x.color_ar}` : `${x.size_en} · ${x.color_en}`} ({a < 1 ? tr("خلصان", "sold out") : a})</option>; })}
-              </select>
+              <Select value={l.product_id} onChange={(val) => setLines(lines.map((x) => (x.key === l.key ? { ...x, product_id: val, variant_id: "" } : x)))} label={tr(`المنتج ${i + 1}`, `Product ${i + 1}`)} placeholder={tr("اختيار المنتج", "Choose a product")} searchable searchPlaceholder={tr("بحث عن منتج…", "Search products…")} empty={tr("مفيش نتايج", "No results")}
+                options={products.map((x) => ({ value: x.id, label: lang === "ar" ? x.name_ar : x.name_en, hint: formatPrice(Number(x.price), lang) }))} />
+              <Select value={l.variant_id} disabled={!p} onChange={(val) => setLines(lines.map((x) => (x.key === l.key ? { ...x, variant_id: val } : x)))} label={tr(`المقاس واللون ${i + 1}`, `Size and colour ${i + 1}`)} placeholder={tr("المقاس واللون", "Size and colour")} searchable={false}
+                options={(p?.variants ?? []).map((x) => { const a = avail(x.id, x.stock); return { value: x.id, label: lang === "ar" ? `${x.size_ar} · ${x.color_ar}` : `${x.size_en} · ${x.color_en}`, hint: a < 1 ? tr("خلصان", "Sold out") : tr(`${a} متاح`, `${a} left`), disabled: a < 1 }; })} />
               <input type="number" min={1} max={v ? avail(v.id, v.stock) : 20} value={l.qty} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)))} aria-label={tr(`الكمية ${i + 1}`, `Quantity ${i + 1}`)} dir="ltr" className={`${inputCls} text-center`} />
               <span className="text-sm font-semibold whitespace-nowrap sm:text-end">{v ? formatPrice(priceOf(l) * l.qty, lang) : "—"}</span>
               <button type="button" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} disabled={lines.length < 2} aria-label={tr(`حذف السطر ${i + 1}`, `Remove line ${i + 1}`)} className={`${btn.icon} justify-self-end text-sale`}><TrashIcon className="size-5" /></button>

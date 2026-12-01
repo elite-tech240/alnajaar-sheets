@@ -9,7 +9,7 @@ import { formatPrice } from "@/lib/i18n";
 import type { Zone } from "@/lib/types";
 import { DEFAULT_STORE, withDefaults, type L2, type PaymentKind, type PaymentMethod, type StoreInfo } from "@/lib/settings";
 import { useAdmin, type Role } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, SaveBar, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, rowProps, SaveBar, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
 
 type Tab = "store" | "delivery" | "payment" | "policies" | "team";
 type Member = { user_id: string; role: Role; username: string | null; name: string | null; email: string; created_at: string; last_sign_in_at: string | null };
@@ -251,7 +251,7 @@ export default function Settings() {
               <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("المحافظة", "Governorate"), tr("مصاريف التوصيل", "Fee"), tr("مجاني فوق", "Free over"), tr("متاحة", "Available"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
               <tbody>
                 {zones.map((z) => (
-                  <tr key={z.id} className="grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+                  <tr key={z.id} {...rowProps(() => { setErrs({}); setZone({ id: z.id, name_ar: z.name_ar, name_en: z.name_en, fee: String(z.fee), free_over: z.free_over ? String(z.free_over) : "", is_active: z.is_active }); }, tr(`تعديل ${z.name_ar}`, `Edit ${z.name_en}`), "grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0")}>
                     <td className="font-semibold md:px-4 md:py-3">{lang === "ar" ? z.name_ar : z.name_en}</td>
                     <td className="text-sm md:px-4 md:py-3 md:text-[15px]">{Number(z.fee) ? formatPrice(Number(z.fee), lang) : tr("مجاني", "Free")}</td>
                     <td className="text-sm text-muted md:px-4 md:py-3">{z.free_over ? formatPrice(Number(z.free_over), lang) : "—"}</td>

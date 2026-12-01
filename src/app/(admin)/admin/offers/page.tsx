@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/i18n";
 import type { Coupon } from "@/lib/types";
 import { DEFAULT_OFFERS, withDefaults, type AutoOffers, type OfferKind, type OfferRule } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, Empty, Field, inputCls, isMissingTable, Modal, PageHead, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Chips, Confirm, Empty, Field, inputCls, isMissingTable, Modal, PageHead, Pager, rowProps, SetupNotice, Skeleton, Switch, TextInput, uid, usePaged, useToast } from "@/components/admin/ui";
 
 type Draft = { id?: string; code: string; kind: Coupon["kind"]; value: string; min_total: string; starts_at: string; ends_at: string; max_uses: string; is_active: boolean };
 
@@ -127,6 +127,7 @@ export default function Offers() {
   };
   const condition = (r: OfferRule) =>
     r.kind === "qty" ? tr(`${r.min} قطع أو أكتر`, `${r.min}+ pieces`) : r.kind === "amount" || r.kind === "free_ship" ? tr(`طلب فوق ${formatPrice(r.min, lang)}`, `Orders over ${formatPrice(r.min, lang)}`) : tr("كل الطلبات", "Every order");
+  const paged = usePaged(coupons ?? [], "coupons");
   const today = new Date().toISOString().slice(0, 10);
   const ruleState = (r: OfferRule) => (!r.on ? ["bg-soft text-muted", tr("متوقف", "Off")] : r.ends && today > r.ends ? ["bg-[#F8E3DD] text-[#8E3420]", tr("انتهى", "Ended")] : r.starts && today < r.starts ? ["bg-[#E4ECFA] text-[#20408F]", tr("مجدول", "Scheduled")] : ["bg-ok-bg text-ok", tr("شغّال", "Live")]);
 
@@ -148,8 +149,8 @@ export default function Offers() {
             <table className="w-full border-collapse text-[15px]">
               <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("الكود", "Code"), tr("الخصم", "Discount"), tr("الشروط", "Conditions"), tr("الاستخدام", "Usage"), tr("الصلاحية", "Validity"), tr("شغّال", "Active"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
               <tbody>
-                {coupons.map((c) => (
-                  <tr key={c.id} className="grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+                {paged.slice.map((c) => (
+                  <tr key={c.id} {...rowProps(() => open(c), tr(`تعديل ${c.code}`, `Edit ${c.code}`), "grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0")}>
                     <td className="md:px-4 md:py-3"><code className="rounded-md bg-soft px-2 py-1 font-mono text-sm font-bold" dir="ltr">{c.code}</code></td>
                     <td className="font-bold md:px-4 md:py-3">{discount(c)}</td>
                     <td className="text-sm md:px-4 md:py-3">{c.min_total ? tr(`طلب فوق ${formatPrice(Number(c.min_total), lang)}`, `Orders over ${formatPrice(Number(c.min_total), lang)}`) : tr("أي طلب", "Any order")}</td>
@@ -165,6 +166,7 @@ export default function Offers() {
               </tbody>
             </table>
           )}
+          {coupons && <Pager {...paged} onPage={paged.setPage} tr={tr} />}
         </Card>
       ) : (
         <div className="flex flex-col gap-4">
@@ -182,7 +184,7 @@ export default function Offers() {
                   {offers.rules.map((r) => {
                     const [tone, label] = ruleState(r);
                     return (
-                      <tr key={r.id} className="grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+                      <tr key={r.id} {...rowProps(() => openRule(r), tr(`تعديل ${r.name.ar}`, `Edit ${r.name.en}`), "grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0")}>
                         <td className="md:px-4 md:py-3"><span className="flex flex-col"><b>{r.name[lang]}</b><span className="text-xs text-muted">{kindLabel[r.kind][0]}</span></span></td>
                         <td className="text-sm md:px-4 md:py-3 md:text-[15px]">{condition(r)}</td>
                         <td className="font-bold md:px-4 md:py-3">{r.kind === "free_ship" ? tr("توصيل مجاني", "Free delivery") : `${r.percent}٪`}</td>

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ExclamationTriangleIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { OrderStatus } from "@/lib/types";
 
 /* ---------------- tokens ---------------- */
@@ -103,13 +103,161 @@ export function SetupNotice({ tr }: { tr: (a: string, e: string) => string }) {
   );
 }
 
-export function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
+export function SearchBox({ value, onChange, placeholder, label, count }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; count?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !/input|textarea|select/i.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); ref.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <div className="relative min-w-0 flex-[1_1_240px]">
-      <MagnifyingGlassIcon className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
-      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} className={`${inputCls} rounded-full ps-11`} />
+    <div className="group relative flex h-12 min-w-0 flex-[1_1_260px] items-center gap-2 rounded-2xl border-[1.5px] border-line bg-white px-3.5 shadow-[0_1px_2px_rgba(22,33,42,0.04)] transition-colors focus-within:border-ink focus-within:shadow-[0_0_0_4px_rgba(22,33,42,0.06)] hover:border-line-2">
+      <MagnifyingGlassIcon className="size-5 flex-none text-muted transition-colors group-focus-within:text-ink" />
+      <input ref={ref} type="search" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && value) { e.stopPropagation(); onChange(""); } }} placeholder={placeholder} aria-label={label} className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-text placeholder:text-[#8A8A8A] focus:outline-none [&::-webkit-search-cancel-button]:hidden" />
+      {value ? (
+        <>
+          {count && <span className="hidden flex-none text-xs font-semibold text-muted sm:inline" aria-live="polite">{count}</span>}
+          <button type="button" onClick={() => { onChange(""); ref.current?.focus(); }} aria-label="×" title="Esc" className="flex size-8 flex-none items-center justify-center rounded-full bg-soft text-muted hover:bg-line hover:text-text"><XMarkIcon className="size-4" /></button>
+        </>
+      ) : <kbd aria-hidden="true" className="hidden h-6 min-w-6 flex-none items-center justify-center rounded-md border border-line bg-soft px-1.5 font-sans text-xs font-semibold text-muted md:flex">/</kbd>}
     </div>
   );
+}
+
+/* ---------------- custom dropdown ---------------- */
+
+export type Opt = { value: string; label: string; hint?: string; group?: string; indent?: boolean; disabled?: boolean };
+
+export function Select({ id, value, onChange, options, placeholder = "—", label, invalid, disabled, pill, searchable, searchPlaceholder = "…", className = "", empty = "—" }: {
+  id?: string; value: string; onChange: (v: string) => void; options: Opt[]; placeholder?: string; label?: string; invalid?: boolean; disabled?: boolean; pill?: boolean; searchable?: boolean; searchPlaceholder?: string; className?: string; empty?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [act, setAct] = useState(-1);
+  const wrap = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const lid = useId();
+  const cur = options.find((o) => o.value === value);
+  const showSearch = searchable ?? options.length > 8;
+  const shown = q ? options.filter((o) => `${o.label} ${o.hint ?? ""} ${o.group ?? ""}`.toLowerCase().includes(q.toLowerCase())) : options;
+  const pickable = shown.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    if (showSearch) search.current?.focus(); else list.current?.focus();
+    list.current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+  }, [open, showSearch]);
+  useEffect(() => { list.current?.querySelector<HTMLElement>(`[data-i='${act}']`)?.scrollIntoView({ block: "nearest" }); }, [act]);
+
+  const openList = () => { if (disabled) return; setQ(""); setAct(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  const choose = (o: Opt) => { if (o.disabled) return; onChange(o.value); setOpen(false); btnRef.current?.focus(); };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btnRef.current?.focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const pos = pickable.indexOf(act);
+      const next = e.key === "ArrowDown" ? pickable[Math.min(pickable.length - 1, pos + 1)] : pickable[Math.max(0, pos - 1)];
+      if (next !== undefined) setAct(next);
+    }
+    if (e.key === "Enter" && shown[act]) { e.preventDefault(); choose(shown[act]); }
+    if (e.key === "Tab") setOpen(false);
+  };
+
+  return (
+    <div ref={wrap} className={`relative min-w-0 ${pill ? "w-auto" : "w-full"} ${className}`}>
+      <button ref={btnRef} id={id} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={lid} aria-label={label}
+        onClick={() => (open ? setOpen(false) : openList())} onKeyDown={(e) => { if (["ArrowDown", "ArrowUp"].includes(e.key) && !open) { e.preventDefault(); openList(); } }}
+        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] bg-white text-start text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[170px] rounded-2xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-line hover:border-line-2" : "border-line-2 hover:border-ink/40"}`}>
+        <span className={`min-w-0 flex-1 truncate ${cur ? "text-text" : "text-[#8A8A8A]"}`}>{cur ? (cur.indent && cur.group ? `${cur.group} › ${cur.label}` : cur.label) : placeholder}</span>
+        {cur?.hint && !pill && <span className="hidden flex-none text-xs text-muted sm:inline">{cur.hint}</span>}
+        <ChevronDownIcon className={`size-[18px] flex-none text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div onKeyDown={onKey} className="animate-fade-in absolute inset-x-0 top-[calc(100%+6px)] z-[70] min-w-[220px] overflow-hidden rounded-2xl border border-line bg-white shadow-[0_16px_40px_-12px_rgba(22,33,42,0.28)]">
+          {showSearch && (
+            <div className="flex items-center gap-2 border-b border-line px-3">
+              <MagnifyingGlassIcon className="size-[18px] text-muted" />
+              <input ref={search} value={q} onChange={(e) => { setQ(e.target.value); setAct(0); }} placeholder={searchPlaceholder} aria-label={searchPlaceholder} aria-controls={lid} className="h-11 min-w-0 flex-1 bg-transparent text-[15px] focus:outline-none" />
+            </div>
+          )}
+          <ul ref={list} id={lid} role="listbox" tabIndex={-1} aria-label={label} aria-activedescendant={act >= 0 ? `${lid}-${act}` : undefined} className="m-0 max-h-72 list-none overflow-y-auto p-1.5 focus:outline-none">
+            {shown.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">{empty}</li>}
+            {shown.map((o, i) => {
+              const head = o.group && !o.indent && o.group !== shown[i - 1]?.group ? o.group : null;
+              const sel = o.value === value;
+              return (
+                <li key={o.value || "_"} role="presentation">
+                  {head && <span className="block px-3 pt-2.5 pb-1 text-[11px] font-bold tracking-wide text-muted uppercase">{head}</span>}
+                  <div id={`${lid}-${i}`} data-i={i} role="option" aria-selected={sel} aria-disabled={o.disabled || undefined} onMouseEnter={() => !o.disabled && setAct(i)} onClick={() => choose(o)}
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-[15px] ${o.indent ? "ps-6" : ""} ${o.disabled ? "cursor-not-allowed opacity-40" : ""} ${act === i ? "bg-soft" : ""} ${sel ? "font-semibold" : ""}`}>
+                    {o.indent && <span aria-hidden="true" className="h-px w-2.5 bg-line-2" />}
+                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    {o.hint && <span className="flex-none text-xs text-muted">{o.hint}</span>}
+                    {sel && <CheckIcon className="size-[18px] flex-none text-gold-text" />}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- pagination ---------------- */
+
+export const PAGE_SIZE = 30;
+
+/** Client-side paging; jumps back to page 1 whenever `resetKey` changes. */
+export function usePaged<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
+  const [state, setState] = useState({ key: resetKey, page: 1 });
+  const page = state.key === resetKey ? state.page : 1;
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(page, pages);
+  return { page: p, pages, total: items.length, size, slice: items.slice((p - 1) * size, p * size), setPage: (n: number) => setState({ key: resetKey, page: n }) };
+}
+
+export function Pager({ page, pages, total, size = PAGE_SIZE, onPage, tr }: { page: number; pages: number; total: number; size?: number; onPage: (n: number) => void; tr: (a: string, e: string) => string }) {
+  if (total <= size) return null;
+  const from = (page - 1) * size + 1, to = Math.min(total, page * size);
+  const nums: (number | "…")[] = [];
+  for (let n = 1; n <= pages; n++) if (n === 1 || n === pages || Math.abs(n - page) <= 1) nums.push(n); else if (nums[nums.length - 1] !== "…") nums.push("…");
+  const go = (n: number) => { onPage(n); document.querySelector("main")?.scrollIntoView({ block: "start" }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  return (
+    <nav aria-label={tr("الصفحات", "Pages")} className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+      <span className="text-sm text-muted">{tr(`عرض ${from}–${to} من ${total}`, `Showing ${from}–${to} of ${total}`)}</span>
+      <span className="flex items-center gap-1">
+        <button type="button" disabled={page === 1} onClick={() => go(page - 1)} aria-label={tr("الصفحة السابقة", "Previous page")} className={btn.icon}><ChevronLeftIcon className="size-5 rtl:rotate-180" /></button>
+        {nums.map((n, i) => n === "…" ? <span key={`d${i}`} className="px-1 text-muted">…</span> : (
+          <button key={n} type="button" onClick={() => go(n)} aria-current={n === page ? "page" : undefined} className={`min-h-10 min-w-10 rounded-full px-2 text-sm font-semibold ${n === page ? "bg-ink text-white" : "hover:bg-soft"}`}>{n}</button>
+        ))}
+        <button type="button" disabled={page === pages} onClick={() => go(page + 1)} aria-label={tr("الصفحة التالية", "Next page")} className={btn.icon}><ChevronRightIcon className="size-5 rtl:rotate-180" /></button>
+      </span>
+    </nav>
+  );
+}
+
+/** Makes a table row open something on click / Enter, ignoring clicks on its own controls. */
+export function rowProps(onOpen: () => void, label: string, extra = "") {
+  return {
+    tabIndex: 0,
+    "aria-label": label,
+    onClick: (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("button,a,input,select,label,[role=switch]")) onOpen(); },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } },
+    className: `cursor-pointer transition-colors hover:bg-soft/70 focus-visible:bg-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${extra}`,
+  };
 }
 
 export function Chips<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {

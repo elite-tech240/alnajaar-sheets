@@ -95,6 +95,7 @@ export type Order = {
   discount?: number;
   coupon_code?: string | null;
   cancel_reason?: string | null;
+  source?: "website" | "facebook" | "instagram" | "tiktok" | "whatsapp" | "phone";
   created_at: string;
   order_items?: OrderItem[];
 };

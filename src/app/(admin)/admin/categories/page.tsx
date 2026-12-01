@@ -6,7 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, PencilSquareIcon, PhotoIcon, PlusIcon, TagI
 import { browserClient, imageUrl } from "@/lib/supabase";
 import type { Category } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Empty, Field, inputCls, Modal, PageHead, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Empty, Field, Modal, PageHead, Select, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
 
 type Draft = { id?: string; name_ar: string; name_en: string; slug: string; parent_id: string; image_url: string; is_active: boolean };
 
@@ -195,10 +195,7 @@ export default function Categories() {
               <Field label={tr("الاسم بالعربي", "Arabic name")} required error={errs.name_ar} htmlFor="c-ar"><TextInput id="c-ar" value={d.name_ar} onChange={(v) => set("name_ar", v)} error={errs.name_ar} placeholder="مثلاً: أطقم أطفال" dir="rtl" /></Field>
               <Field label={tr("الاسم بالإنجليزي", "English name")} required error={errs.name_en} htmlFor="c-en"><TextInput id="c-en" value={d.name_en} onChange={(v) => set("name_en", v)} error={errs.name_en} placeholder="e.g. Kids' sets" ltr /></Field>
               <Field label={tr("تحت قسم", "Under")} error={errs.parent_id} hint={tr("«قسم رئيسي» بيظهر في القائمة الأساسية", "Leave as “Main category” to show it in the main menu")} span htmlFor="c-parent">
-                <select id="c-parent" value={d.parent_id} onChange={(e) => set("parent_id", e.target.value)} className={inputCls}>
-                  <option value="">{tr("قسم رئيسي", "Main category")}</option>
-                  {(cats ?? []).filter((c) => !c.parent_id && c.id !== d.id).map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
-                </select>
+                <Select id="c-parent" value={d.parent_id} onChange={(v) => set("parent_id", v)} searchable={false} options={[{ value: "", label: tr("قسم رئيسي", "Main category") }, ...(cats ?? []).filter((c) => !c.parent_id && c.id !== d.id).map((c) => ({ value: c.id, label: name(c) }))]} />
               </Field>
             </div>
             <div className="flex flex-col gap-2">
@@ -223,10 +220,7 @@ export default function Categories() {
           <>
             <p className="m-0 text-[15px] text-body">{tr(`القسم ده فيه ${delCount} منتج. المنتجات لازم تتنقل لقسم تاني الأول.`, `This category has ${delCount} products. They need to move to another category first.`)}</p>
             <Field label={tr("نقل المنتجات لـ", "Move products to")} required htmlFor="c-move">
-              <select id="c-move" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={inputCls}>
-                <option value="">{tr("اختيار القسم", "Choose a category")}</option>
-                {(cats ?? []).filter((c) => c.id !== del?.id).map((c) => <option key={c.id} value={c.id}>{c.parent_id ? "— " : ""}{name(c)}</option>)}
-              </select>
+              <Select id="c-move" value={moveTo} onChange={setMoveTo} placeholder={tr("اختيار القسم", "Choose a category")} options={(cats ?? []).filter((c) => c.id !== del?.id).map((c) => ({ value: c.id, label: name(c), indent: !!c.parent_id, group: c.parent_id ? name((cats ?? []).find((x) => x.id === c.parent_id) ?? c) : undefined }))} />
             </Field>
           </>
         ) : <p className="m-0 text-[15px] text-body">{tr("القسم فاضي وهيتشال من قائمة المتجر.", "The category is empty and will be removed from the store menu.")}</p>}

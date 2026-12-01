@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownTrayIcon, ChatBubbleOvalLeftIcon, PhoneIcon, UserGroupIcon, UserPlusIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ChatBubbleOvalLeftIcon, ChevronLeftIcon, ChevronRightIcon, PhoneIcon, UserGroupIcon, UserPlusIcon } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Customer, Order } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, downloadCsv, Empty, Field, fmtDate, isMissingTable, Modal, PageHead, SearchBox, SetupNotice, Skeleton, statusLabel, statusTone, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Chips, downloadCsv, Empty, Field, fmtDate, isMissingTable, Modal, PageHead, Pager, rowProps, SearchBox, SetupNotice, Skeleton, statusLabel, statusTone, Switch, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
 type Row = { phone: string; name: string; governorate: string; orders: Order[]; spent: number; last: string | null; info: Customer | null };
 const PHONE_RE = /^01[0125][0-9]{8}$/;
@@ -103,6 +103,8 @@ export default function Customers() {
     downloadCsv(`customers-${new Date().toISOString().slice(0, 10)}.csv`, out);
   }
 
+  const paged = usePaged(visible, `${q}|${tab}`);
+  const ChevronIcon = lang === "ar" ? ChevronLeftIcon : ChevronRightIcon;
   const status = (r: Row) => (r.info?.block_cod ? <Badge className="bg-[#F8E3DD] text-[#8E3420]">{tr("ممنوع من الدفع عند الاستلام", "COD blocked")}</Badge> : isNew(r) ? <Badge className="bg-[#E4ECFA] text-[#20408F]">{tr("جديد", "New")}</Badge> : <Badge className="bg-ok-bg text-ok">{tr("نشط", "Active")}</Badge>);
 
   return (
@@ -121,20 +123,21 @@ export default function Customers() {
           <table className="w-full border-collapse text-[15px]">
             <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("العميل", "Customer"), tr("المحافظة", "Governorate"), tr("الطلبات", "Orders"), tr("إجمالي الشراء", "Spent"), tr("آخر طلب", "Last order"), tr("الحالة", "Status"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
             <tbody>
-              {visible.map((r) => (
-                <tr key={r.phone} className="grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+              {paged.slice.map((r) => (
+                <tr key={r.phone} {...rowProps(() => openView(r), tr(`عرض ${r.name}`, `View ${r.name}`), "grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0")}>
                   <td className="md:px-4 md:py-3"><span className="flex flex-col"><b>{r.name}</b><span className="text-sm text-muted" dir="ltr">{r.phone}</span></span></td>
                   <td className="hidden md:table-cell md:px-4 md:py-3">{r.governorate}</td>
                   <td className="text-sm md:px-4 md:py-3 md:text-[15px]">{tr(`${r.orders.length} طلب`, `${r.orders.length} orders`)}</td>
                   <td className="hidden md:table-cell md:px-4 md:py-3">{formatPrice(r.spent, lang)}</td>
                   <td className="hidden text-muted md:table-cell md:px-4 md:py-3">{r.last ? fmtDate(r.last, lang, false) : "—"}</td>
                   <td className="md:px-4 md:py-3">{status(r)}</td>
-                  <td className="justify-self-end md:px-4 md:py-3"><button type="button" onClick={() => openView(r)} className={btn.secondary} aria-label={tr(`عرض ${r.name}`, `View ${r.name}`)}>{tr("عرض", "View")}</button></td>
+                  <td className="justify-self-end text-muted md:px-4 md:py-3"><ChevronIcon className="size-5" /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        {orders && <Pager {...paged} onPage={paged.setPage} tr={tr} />}
       </Card>
 
       <Modal open={!!view} onClose={() => setView(null)} busy={busy} width={620} title={view?.name ?? ""} footer={<>

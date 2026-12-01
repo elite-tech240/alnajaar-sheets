@@ -5,12 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ArrowRightOnRectangleIcon, ArrowTopRightOnSquareIcon, Bars3Icon, BellIcon, BuildingStorefrontIcon, ChartBarIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon,
+  ArrowRightOnRectangleIcon, ArrowTopRightOnSquareIcon, Bars3Icon, BuildingStorefrontIcon, ChartBarIcon, ClockIcon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon,
   ClipboardDocumentListIcon, Cog6ToothIcon, CubeIcon, MegaphoneIcon, PaintBrushIcon, SquaresPlusIcon, StarIcon, TagIcon, UserGroupIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import type { Lang } from "@/lib/types";
 import { ToastHost } from "./ui";
+import { NotificationBell } from "./Notifications";
 
 type Counts = { orders: number; stock: number; reviews: number };
 export type Role = "owner" | "admin" | "orders" | "content";
@@ -146,6 +147,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin/storefront", label: tr("واجهة المتجر", "Storefront"), Icon: PaintBrushIcon },
     { href: "/admin/reviews", label: tr("التقييمات", "Reviews"), Icon: StarIcon, badge: counts.reviews },
     { href: "/admin/reports", label: tr("التقارير", "Reports"), Icon: ChartBarIcon },
+    { href: "/admin/logs", label: tr("سجل النشاط", "Activity log"), Icon: ClockIcon },
     { href: "/admin/settings", label: tr("الإعدادات", "Settings"), Icon: Cog6ToothIcon },
   ];
   const nav = allNav.filter((n) => canOpen(role, n.href));
@@ -158,7 +160,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const Collapse = (lang === "ar") !== collapsed ? ChevronDoubleRightIcon : ChevronDoubleLeftIcon;
   const rawEmail = session?.user.email ?? "";
   const email = rawEmail.endsWith("@team.alnajaar.app") ? rawEmail.split("@")[0] : rawEmail;
-  const totalAlerts = counts.orders + counts.reviews;
 
   const sidebar = (
     <div className="flex h-full flex-col gap-1 overflow-y-auto px-3 py-4">
@@ -216,10 +217,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <button type="button" onClick={() => setOpen(true)} aria-label={tr("فتح القائمة", "Open menu")} aria-expanded={open} className="flex size-11 items-center justify-center rounded-full hover:bg-soft md:hidden"><Bars3Icon className="size-6" /></button>
               <span className="flex-1" />
               <button type="button" onClick={toggleLang} className="flex h-10 min-w-11 items-center justify-center rounded-full border border-line px-3 text-sm font-semibold" aria-label={tr("Switch to English", "التبديل للعربية")}>{lang === "ar" ? "EN" : "ع"}</button>
-              <Link href={counts.orders ? "/admin/orders" : counts.reviews ? "/admin/reviews" : "/admin"} aria-label={tr(`التنبيهات: ${totalAlerts}`, `Alerts: ${totalAlerts}`)} className="relative flex size-10 items-center justify-center rounded-full border border-line">
-                <BellIcon className="size-5" />
-                {totalAlerts > 0 && <span className="absolute end-1.5 top-1.5 size-2.5 rounded-full border-2 border-white bg-sale" aria-hidden="true" />}
-              </Link>
+              <NotificationBell tr={tr} lang={lang} show={{ orders: canOpen(role, "/admin/orders"), content: canOpen(role, "/admin/reviews"), logs: canOpen(role, "/admin/logs") }} onChange={refreshCounts} />
               <span className="flex items-center gap-2.5">
                 <span className="flex size-10 items-center justify-center rounded-full bg-ink text-sm font-bold text-gold-light uppercase" aria-hidden="true">{email.slice(0, 1)}</span>
                 <span className="hidden max-w-[180px] flex-col leading-tight sm:flex"><span className="truncate text-sm font-semibold" dir="ltr">{email}</span><span className="text-xs text-muted">{roleName[role]}</span></span>

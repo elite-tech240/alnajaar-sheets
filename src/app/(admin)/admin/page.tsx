@@ -8,6 +8,7 @@ import {
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import { useAdmin } from "@/components/admin/AdminShell";
+import { ORDER_SOURCES, SOURCE_NAME, SOURCE_TONE, SourceMark } from "@/components/admin/OrderSource";
 import { btn, Card, Chips, PageHead, Skeleton } from "@/components/admin/ui";
 import { change, FOREVER, kpis, series, topProducts, windows, type OrderWithItems, type Period } from "@/components/admin/stats";
 
@@ -43,7 +44,12 @@ export default function Dashboard() {
     const prev = kpis(orders, prevStart, start);
     const late = orders.filter((o) => o.status === "new" && loadedAt - new Date(o.created_at).getTime() > 86400_000).length;
     const unshipped = orders.filter((o) => o.status === "new" || o.status === "packed").length;
-    return { now, prev, late, unshipped, chart: series(now.list, p, lang), top: topProducts(now.list, 4) };
+    const live = now.list.filter((o) => o.status !== "cancelled");
+    const bySource = ORDER_SOURCES.map((k) => {
+      const os = live.filter((o) => (o.source ?? "website") === k);
+      return { k, count: os.length, sales: os.reduce((a, o) => a + Number(o.total), 0) };
+    }).sort((a, b) => b.count - a.count);
+    return { now, prev, late, unshipped, chart: series(now.list, p, lang), top: topProducts(now.list, 4), bySource, liveCount: live.length };
   }, [orders, p, lang, loadedAt]);
 
   const Arrow = lang === "ar" ? ArrowLeftIcon : ArrowRightIcon;
@@ -62,7 +68,7 @@ export default function Dashboard() {
 
   const shortcuts = [
     { href: "/admin/products", Icon: PlusIcon, label: tr("إضافة منتج", "Add product") },
-    { href: "/admin/orders?new=1", Icon: PhoneIcon, label: tr("تسجيل طلب تليفون", "Log a phone order") },
+    { href: "/admin/orders?new=1", Icon: PhoneIcon, label: tr("تسجيل طلب يدوي", "Log a manual order") },
     { href: "/admin/offers", Icon: TicketIcon, label: tr("كوبون جديد", "New coupon") },
     { href: "/admin/storefront", Icon: PaintBrushIcon, label: tr("تعديل البانر", "Edit the banner") },
   ];
@@ -137,6 +143,29 @@ export default function Dashboard() {
               ) : <p className="m-0 text-sm text-muted">{tr("مفيش مبيعات في الفترة دي لسه.", "No sales in this period yet.")}</p>}
             </Card>
           </div>
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div><h2 className="m-0 text-lg font-bold">{tr("الطلبات حسب المنصة", "Orders by platform")}</h2><p className="m-0 text-sm text-muted">{tr("من غير الطلبات الملغية، في الفترة المختارة", "Excluding cancelled orders, in the selected period")}</p></div>
+              {data.liveCount > 0 && <span className="flex h-2.5 w-full max-w-xs overflow-hidden rounded-full bg-soft" role="img" aria-label={tr("نسبة كل منصة", "Share per platform")}>{data.bySource.filter((x) => x.count).map((x) => <span key={x.k} className="h-full" style={{ width: `${(x.count / data.liveCount) * 100}%`, background: SOURCE_TONE[x.k].bar }} />)}</span>}
+            </div>
+            <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+              {data.bySource.map((x) => {
+                const share = data.liveCount ? Math.round((x.count / data.liveCount) * 100) : 0;
+                return (
+                  <li key={x.k}>
+                    <Link href={`/admin/orders?source=${x.k}`} className="flex items-center gap-3 rounded-2xl border border-line p-3.5 transition-colors hover:border-line-2 hover:bg-soft/50">
+                      <SourceMark s={x.k} size="size-10" />
+                      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <span className="flex items-baseline justify-between gap-2"><b className="text-[15px]">{SOURCE_NAME[x.k][lang === "ar" ? 0 : 1]}</b><span className="text-sm"><b>{x.count}</b> <span className="text-muted">· {share}%</span></span></span>
+                        <span className="h-1.5 overflow-hidden rounded-full bg-soft"><span className="bar-grow-x block h-full rounded-full" style={{ width: `${share}%`, background: SOURCE_TONE[x.k].bar }} /></span>
+                        <span className="text-xs text-muted">{formatPrice(x.sales, lang)}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
         </div>
       )}
     </>

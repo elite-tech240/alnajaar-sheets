@@ -9,7 +9,7 @@ import { browserClient, imageUrl } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Category, Product, Variant } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, inputCls, Modal, PageHead, SearchBox, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Chips, Confirm, downloadCsv, Empty, Field, inputCls, Modal, PageHead, Pager, rowProps, SearchBox, Select, Skeleton, Switch, TextInput, type Opt, uid, usePaged, useToast } from "@/components/admin/ui";
 
 type SizeRow = { key: string; ar: string; en: string; dims: string; price: string };
 type ColorRow = { key: string; ar: string; en: string; hex: string };
@@ -79,14 +79,11 @@ export default function Products() {
 
   // main categories as groups, each followed by its sub-categories
   const cn = (c: Category) => (lang === "ar" ? c.name_ar : c.name_en);
-  const catOptions = cats.filter((c) => !c.parent_id).map((m) => {
+  const catOptions: Opt[] = cats.filter((c) => !c.parent_id).flatMap((m) => {
     const subs = cats.filter((c) => c.parent_id === m.id);
-    return subs.length ? (
-      <optgroup key={m.id} label={cn(m)}>
-        <option value={m.id}>{cn(m)} — {tr("القسم كله", "whole category")}</option>
-        {subs.map((c) => <option key={c.id} value={c.id}>{cn(c)}</option>)}
-      </optgroup>
-    ) : <option key={m.id} value={m.id}>{cn(m)}</option>;
+    return subs.length
+      ? [{ value: m.id, label: cn(m), hint: tr("القسم كله", "Whole category"), group: cn(m) }, ...subs.map((c) => ({ value: c.id, label: cn(c), group: cn(m), indent: true }))]
+      : [{ value: m.id, label: cn(m) }];
   });
   const catName = (id: string | null) => { const c = cats.find((x) => x.id === id); if (!c) return tr("من غير قسم", "No category"); const p = cats.find((x) => x.id === c.parent_id); return p ? `${cn(p)} › ${cn(c)}` : cn(c); };
   const counts = useMemo(() => {
@@ -102,6 +99,7 @@ export default function Products() {
     const s = q.trim().toLowerCase();
     return !s || [p.name_ar, p.name_en, catName(p.category_id), ...(p.variants ?? []).map((v) => v.sku ?? "")].join(" ").toLowerCase().includes(s);
   });
+  const paged = usePaged(visible, `${q}|${cat}|${filter}`);
 
   function open(p?: Product, copy = false) {
     const d = toDraft(p, cats[0]?.id ?? "");
@@ -249,10 +247,7 @@ export default function Products() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
-        <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label={tr("القسم", "Category")} className={`${inputCls} w-auto min-w-[160px] rounded-full`}>
-          <option value="">{tr("كل الأقسام", "All categories")}</option>
-          {catOptions}
-        </select>
+        <Select pill value={cat} onChange={setCat} label={tr("القسم", "Category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={[{ value: "", label: tr("كل الأقسام", "All categories") }, ...catOptions]} />
         <Chips label={tr("فلترة المنتجات", "Filter products")} value={filter} onChange={setFilter} items={[
           { key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "live", label: tr("معروض", "Live"), count: counts.live }, { key: "hidden", label: tr("مخفي", "Hidden"), count: counts.hidden },
           { key: "low", label: tr("قرب يخلص", "Running low"), count: counts.low }, { key: "out", label: tr("خلصان", "Sold out"), count: counts.out },
@@ -268,14 +263,14 @@ export default function Products() {
               <tr>{[tr("المنتج", "Product"), tr("القسم", "Category"), tr("السعر", "Price"), tr("المخزون", "Stock"), tr("الحالة", "Status"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {visible.map((p) => {
+              {paged.slice.map((p) => {
                 const st = total(p);
                 const low = (p.variants ?? []).some((v) => v.stock > 0 && v.stock <= LOW);
                 const img = imageUrl(p.images?.[0]);
                 const sizes = new Set((p.variants ?? []).map((v) => v.size_en)).size;
                 const colors = new Set((p.variants ?? []).map((v) => v.color_en)).size;
                 return (
-                  <tr key={p.id} className="grid grid-cols-[56px_1fr_auto] items-center gap-x-3 gap-y-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+                  <tr key={p.id} {...rowProps(() => open(p), tr(`تعديل ${p.name_ar}`, `Edit ${p.name_en}`), "grid grid-cols-[56px_1fr_auto] items-center gap-x-3 gap-y-1 border-t border-line px-4 py-3 md:table-row md:p-0")}>
                     <td className="row-span-3 md:px-4 md:py-3">
                       <span className="flex items-center gap-3">
                         <span className="relative size-14 flex-none overflow-hidden rounded-lg bg-soft md:size-12">{img && <Image src={img} alt="" fill sizes="56px" className="object-cover" />}</span>
@@ -301,6 +296,7 @@ export default function Products() {
             </tbody>
           </table>
         )}
+        {products && <Pager {...paged} onPage={paged.setPage} tr={tr} />}
         {products && visible.length > 0 && <p className="m-0 border-t border-line px-4 py-3 text-sm text-muted">{tr(`${visible.length} من ${products.length} منتج`, `${visible.length} of ${products.length} products`)}</p>}
       </Card>
 
@@ -337,10 +333,7 @@ export default function Products() {
               <div data-err="name_ar"><Field label={tr("الاسم بالعربي", "Arabic name")} required error={errs.name_ar} htmlFor="p-nar"><TextInput id="p-nar" value={d.name_ar} onChange={(v) => set("name_ar", v)} error={errs.name_ar} placeholder={tr("مثلاً: طقم قطن مطرّز", "e.g. طقم قطن مطرّز")} dir="rtl" /></Field></div>
               <div data-err="name_en"><Field label={tr("الاسم بالإنجليزي", "English name")} required error={errs.name_en} htmlFor="p-nen"><TextInput id="p-nen" value={d.name_en} onChange={(v) => set("name_en", v)} error={errs.name_en} placeholder="e.g. Embroidered cotton set" ltr /></Field></div>
               <div data-err="category_id"><Field label={tr("القسم", "Category")} required error={errs.category_id} htmlFor="p-cat">
-                <select id="p-cat" value={d.category_id} onChange={(e) => set("category_id", e.target.value)} aria-invalid={!!errs.category_id} className={inputCls}>
-                  <option value="">{tr("اختيار القسم", "Choose a category")}</option>
-                  {catOptions}
-                </select>
+                <Select id="p-cat" value={d.category_id} onChange={(v) => set("category_id", v)} invalid={!!errs.category_id} placeholder={tr("اختيار القسم", "Choose a category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={catOptions} />
               </Field></div>
               <div className="grid grid-cols-2 gap-3">
                 <div data-err="price"><Field label={tr("السعر (ج.م)", "Price (EGP)")} required error={errs.price} htmlFor="p-pr"><TextInput id="p-pr" type="number" inputMode="decimal" min={0} value={d.price} onChange={(v) => set("price", v)} error={errs.price} ltr /></Field></div>
