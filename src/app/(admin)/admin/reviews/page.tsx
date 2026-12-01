@@ -124,11 +124,11 @@ export default function Reviews() {
     <>
       <PageHead title={tr("التقييمات", "Reviews")} sub={tr("تقييمات الموقع بتستنى المراجعة. تقييمات فيسبوك وإنستجرام وتيك توك وواتساب بتتضاف من هنا وبتظهر بشكل المنصة بتاعتها.", "Site reviews wait for approval. Facebook, Instagram, TikTok and WhatsApp reviews are added here and shown in their platform's style.")} actions={<button type="button" onClick={() => open()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("إضافة تقييم", "Add review")}</button>} />
       {missing && <SetupNotice tr={tr} />}
-      <Tabs label={tr("حالة التقييم", "Review status")} value={tab} onChange={setTab} items={[{ key: "pending", label: label.pending, count: count("pending") }, { key: "published", label: label.published, count: count("published") }, { key: "hidden", label: label.hidden, count: count("hidden") }, { key: "all", label: tr("الكل", "All"), count: bySrc.length }]} />
       <FilterBar>
         <Select pill value={src} onChange={(v) => setSrc(v as typeof src)} label={tr("المنصة", "Platform")} searchable={false} options={[{ value: "all", label: tr("كل المنصات", "All platforms"), hint: String(all.length) }, ...SOURCES.map((s) => ({ value: s, label: lang === "ar" ? SOURCE_LABEL[s][0] : SOURCE_LABEL[s][1], hint: String(all.filter((r) => (r.source ?? "site") === s).length) }))]} />
         <span className="ms-auto flex items-center gap-1.5 px-2 text-sm text-muted"><BookmarkIcon className="size-4" />{tr(`${pins} مثبّتين أول الرئيسية — كل المنشور بيظهر بعدهم`, `${pins} pinned first on home — every published review follows`)}</span>
       </FilterBar>
+      <Tabs label={tr("حالة التقييم", "Review status")} value={tab} onChange={setTab} items={[{ key: "pending", label: label.pending, count: count("pending") }, { key: "published", label: label.published, count: count("published") }, { key: "hidden", label: label.hidden, count: count("hidden") }, { key: "all", label: tr("الكل", "All"), count: bySrc.length }]} />
 
       {!list ? <Skeleton rows={4} /> : visible.length === 0 ? (
         <Card><Empty icon={<StarIcon className="size-7" />} title={tab === "pending" ? tr("مفيش تقييمات مستنية مراجعة", "No reviews waiting") : tr("مفيش تقييمات هنا", "No reviews here")} action={<button type="button" onClick={() => open(undefined, src === "all" ? "facebook" : src)} className={btn.secondary}><PlusIcon className="size-[18px]" />{tr("إضافة تقييم", "Add review")}</button>} /></Card>

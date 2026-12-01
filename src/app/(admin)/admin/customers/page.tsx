@@ -114,10 +114,10 @@ export default function Customers() {
         <button type="button" onClick={() => { setErrs({}); setAdding(true); }} className={btn.primary}><UserPlusIcon className="size-[18px]" />{tr("عميل جديد", "New customer")}</button>
       </>} />
       {missing && <SetupNotice tr={tr} />}
-      <Tabs label={tr("فلترة العملاء", "Filter customers")} value={tab} onChange={setTab} items={[{ key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "new", label: tr("جداد", "New"), count: counts.new }, { key: "repeat", label: tr("متكررين", "Repeat"), count: counts.repeat }, { key: "blocked", label: tr("ممنوعين من الدفع عند الاستلام", "COD blocked"), count: counts.blocked }]} />
       <FilterBar>
-        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو الموبايل…", "Search by name or mobile…")} label={tr("بحث في العملاء", "Search customers")} />
+        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو الموبايل…", "Search by name or mobile…")} label={tr("بحث في العملاء", "Search customers")} />
       </FilterBar>
+      <Tabs label={tr("فلترة العملاء", "Filter customers")} value={tab} onChange={setTab} items={[{ key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "new", label: tr("جداد", "New"), count: counts.new }, { key: "repeat", label: tr("متكررين", "Repeat"), count: counts.repeat }, { key: "blocked", label: tr("ممنوعين من الدفع عند الاستلام", "COD blocked"), count: counts.blocked }]} />
       <Card className="!p-0 overflow-hidden">
         {!orders ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? <Empty icon={<UserGroupIcon className="size-7" />} title={rows.length ? tr("مفيش عملاء بالفلتر ده", "No customers match") : tr("لسه مفيش عملاء", "No customers yet")} /> : (
           <table className="w-full border-collapse text-[15px]">

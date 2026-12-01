@@ -256,7 +256,7 @@ export default function Products() {
           { key: "low", label: tr("قرب يخلص", "Running low"), count: counts.low }, { key: "out", label: tr("خلصان", "Sold out"), count: counts.out },
         ]} />
       <FilterBar>
-        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
+        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
         <Select pill value={cat} onChange={setCat} label={tr("القسم", "Category")} searchPlaceholder={tr("بحث عن قسم…", "Search categories…")} empty={tr("مفيش نتايج", "No results")} options={[{ value: "", label: tr("كل الأقسام", "All categories") }, ...catOptions]} />
       </FilterBar>
 

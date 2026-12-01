@@ -247,11 +247,11 @@ function OrdersInner() {
         <button type="button" onClick={exportCsv} className={btn.secondary}><ArrowDownTrayIcon className="size-[18px]" />{tr("تصدير CSV", "Export CSV")}</button>
         <button type="button" onClick={() => setForm({ mode: "new" })} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("طلب جديد", "New order")}</button>
       </>} />
-      <Tabs label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
       <FilterBar>
-        <SearchBox flat value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو الموبايل…", "Search by order number, name or mobile…")} label={tr("بحث في الطلبات", "Search orders")} count={tr(`${visible.length} نتيجة`, `${visible.length} results`)} />
+        <SearchBox value={q} onChange={setQ} placeholder={tr("بحث برقم الطلب أو الاسم أو الموبايل…", "Search by order number, name or mobile…")} label={tr("بحث في الطلبات", "Search orders")} count={tr(`${visible.length} نتيجة`, `${visible.length} results`)} />
         <Select pill value={src} onChange={setSrc} label={tr("المنصة", "Platform")} searchable={false} options={[{ value: "", label: tr("كل المنصات", "All platforms") }, ...ORDER_SOURCES.map((x) => ({ value: x, label: SOURCE_NAME[x][lang === "ar" ? 0 : 1], hint: String((orders ?? []).filter((o) => (o.source ?? "website") === x).length) }))]} />
       </FilterBar>
+      <Tabs label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
         <Card className="!p-0 overflow-hidden">
           {!orders ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? (

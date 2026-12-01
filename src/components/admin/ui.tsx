@@ -178,7 +178,7 @@ export function Select({ id, value, onChange, options, placeholder = "—", labe
     <div ref={wrap} className={`relative min-w-0 ${pill ? "w-full sm:w-auto" : "w-full"} ${className}`}>
       <button ref={btnRef} id={id} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={lid} aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())} onKeyDown={(e) => { if (["ArrowDown", "ArrowUp"].includes(e.key) && !open) { e.preventDefault(); openList(); } }}
-        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] text-start ${pill ? "" : "bg-white"} text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[180px] rounded-xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink bg-white shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-transparent bg-soft hover:border-line focus-visible:bg-white" : "border-line-2 hover:border-ink/40"}`}>
+        className={`flex w-full min-w-0 items-center gap-2 border-[1.5px] bg-white text-start text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pill ? "h-12 min-w-[180px] rounded-xl px-3.5 font-semibold" : "h-[46px] rounded-xl px-3.5"} ${open ? "border-ink bg-white shadow-[0_0_0_4px_rgba(22,33,42,0.06)]" : invalid ? "border-sale" : pill ? "border-line bg-white hover:border-line-2" : "border-line-2 hover:border-ink/40"}`}>
         <span className={`min-w-0 flex-1 truncate ${cur ? "text-text" : "text-[#8A8A8A]"}`}>{cur ? (cur.indent && cur.group ? `${cur.group} › ${cur.label}` : cur.label) : placeholder}</span>
         {cur?.hint && !pill && <span className="hidden flex-none text-xs text-muted sm:inline">{cur.hint}</span>}
         <ChevronDownIcon className={`size-[18px] flex-none text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -260,17 +260,15 @@ export function rowProps(onOpen: () => void, label: string, extra = "") {
   };
 }
 
-/** Primary filter for a list: underline tabs with counts, sitting right under the page title. */
+/** Primary filter for a list: a row of pills with counts, on its own line under the search row. */
 export function Tabs<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" aria-label={label} className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">
       {items.map((x) => {
         const on = value === x.key;
         return (
-          <button key={x.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(x.key)} className={`relative inline-flex min-h-12 shrink-0 items-center gap-2 px-3.5 text-[15px] font-semibold transition-colors ${on ? "text-text" : "text-muted hover:text-text"}`}>
-            {x.label}
-            {x.count !== undefined && <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-5 ${on ? "bg-ink text-white" : "bg-line/70 text-muted"}`}>{x.count.toLocaleString()}</span>}
-            {on && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-[3px] rounded-t-full bg-ink" />}
+          <button key={x.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(x.key)} className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-4 text-sm font-semibold transition-colors ${on ? "border-ink bg-ink text-white" : "border-line bg-white text-text hover:border-line-2"}`}>
+            {x.label}{x.count !== undefined && <span className={on ? "text-white/75" : "text-muted"}>{x.count.toLocaleString()}</span>}
           </button>
         );
       })}
@@ -278,9 +276,9 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
   );
 }
 
-/** Secondary filters (search, dropdowns) grouped in one calm white bar above the list. */
+/** Search and dropdowns on one tidy row: search takes the room, dropdowns sit at the end. */
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-2xl border border-line bg-white p-2.5">{children}</div>;
+  return <div className="mb-3 flex flex-wrap items-center gap-3">{children}</div>;
 }
 
 export function Chips<T extends string>({ items, value, onChange, label }: { items: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
