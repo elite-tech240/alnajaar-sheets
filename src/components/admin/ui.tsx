@@ -407,13 +407,16 @@ export function SaveBar({ dirty, busy, onSave, onDiscard, tr }: { dirty: boolean
   }, [dirty]);
   if (!dirty) return null;
   return (
-    <div className="animate-slide-up sticky bottom-4 z-30 mx-auto mt-6 flex w-full max-w-[640px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white py-2.5 ps-4 pe-2.5 shadow-[0_12px_32px_-8px_rgba(22,33,42,0.25)]">
+    <>
+    <div aria-hidden="true" className="h-24" />
+    <div className="animate-slide-up fixed inset-x-0 bottom-4 z-40 mx-auto flex w-[min(640px,calc(100%-32px))] flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white py-2.5 ps-4 pe-2.5 shadow-[0_12px_32px_-8px_rgba(22,33,42,0.25)]">
       <span className="flex items-center gap-2.5 text-[15px] font-semibold text-text"><span aria-hidden="true" className="size-2.5 rounded-full bg-[#E0A526] shadow-[0_0_0_4px_#FBEFD5]" />{tr("فيه تغييرات لسه ما اتحفظتش", "You have unsaved changes")}</span>
       <div className="flex gap-2">
         <button type="button" onClick={onDiscard} disabled={busy} className={btn.ghost}>{tr("تراجع", "Discard")}</button>
         <button type="button" onClick={onSave} disabled={busy} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : tr("حفظ التغييرات", "Save changes")}</button>
       </div>
     </div>
+    </>
   );
 }
 
