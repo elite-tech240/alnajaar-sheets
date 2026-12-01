@@ -13,8 +13,18 @@ import type { Lang } from "@/lib/types";
 import { ToastHost } from "./ui";
 
 type Counts = { orders: number; stock: number; reviews: number };
-type AdminCtx = { lang: Lang; tr: (ar: string, en: string) => string; session: Session | null; refreshCounts: () => void };
-const Ctx = createContext<AdminCtx>({ lang: "ar", tr: (a) => a, session: null, refreshCounts: () => {} });
+export type Role = "owner" | "admin" | "orders" | "content";
+type AdminCtx = { lang: Lang; tr: (ar: string, en: string) => string; session: Session | null; role: Role; refreshCounts: () => void };
+const Ctx = createContext<AdminCtx>({ lang: "ar", tr: (a) => a, session: null, role: "owner", refreshCounts: () => {} });
+
+/** Which admin sections each role can open. */
+const ACCESS: Record<Role, string[] | "all"> = {
+  owner: "all",
+  admin: "all",
+  orders: ["/admin", "/admin/orders", "/admin/customers"],
+  content: ["/admin", "/admin/products", "/admin/categories", "/admin/offers", "/admin/storefront", "/admin/reviews"],
+};
+export const canOpen = (role: Role, href: string) => { const a = ACCESS[role]; return a === "all" || a.includes(href); };
 export const useAdmin = () => use(Ctx);
 
 const LANG_KEY = "alnajaar-admin-lang";
@@ -36,6 +46,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const isLogin = pathname === "/admin/login";
   const [lang, setLang] = useState<Lang>("ar");
   const [session, setSession] = useState<Session | null>(null);
+  const [role, setRole] = useState<Role>("owner");
   const [state, setState] = useState<"loading" | "ok" | "denied" | "out">("loading");
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -61,6 +72,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
       setSession(s);
       if (!s) return setState("out");
       const { data } = await sb.rpc("is_admin");
+      if (data) {
+        const r = await sb.rpc("my_role");
+        if (!r.error && r.data) setRole(r.data as Role);
+      }
       setState(data ? "ok" : "denied");
     }
     sb.auth.getSession().then(({ data }) => check(data.session));
@@ -102,7 +117,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* */ }
       return !c;
     });
-  const ctx = { lang, tr, session, refreshCounts };
+  const ctx = { lang, tr, session, role, refreshCounts };
 
   if (isLogin) return <Ctx value={ctx}><ToastHost closeLabel={tr("إغلاق الرسالة", "Close message")}>{children}</ToastHost></Ctx>;
 
@@ -121,7 +136,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const nav = [
+  const allNav = [
     { href: "/admin", label: tr("الرئيسية", "Dashboard"), Icon: SquaresPlusIcon },
     { href: "/admin/orders", label: tr("الطلبات", "Orders"), Icon: ClipboardDocumentListIcon, badge: counts.orders },
     { href: "/admin/products", label: tr("المنتجات والمخزون", "Products & stock"), Icon: CubeIcon, badge: counts.stock },
@@ -133,11 +148,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin/reports", label: tr("التقارير", "Reports"), Icon: ChartBarIcon },
     { href: "/admin/settings", label: tr("الإعدادات", "Settings"), Icon: Cog6ToothIcon },
   ];
+  const nav = allNav.filter((n) => canOpen(role, n.href));
+  const section = "/admin" + (pathname.replace(/^\/admin/, "").match(/^\/[^/]+/)?.[0] ?? "");
+  const allowed = canOpen(role, section);
+  const roleName: Record<Role, string> = { owner: tr("المالك", "Owner"), admin: tr("مدير", "Admin"), orders: tr("الطلبات", "Orders"), content: tr("المحتوى", "Content") };
   const label = collapsed ? "md:sr-only" : "";
   const item = (on: boolean) =>
     `relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors ${on ? "bg-ink-2 text-gold-light" : "text-[#C7CED4] hover:bg-ink-2/60 hover:text-white"} ${collapsed ? "md:justify-center md:px-0" : ""}`;
   const Collapse = (lang === "ar") !== collapsed ? ChevronDoubleRightIcon : ChevronDoubleLeftIcon;
-  const email = session?.user.email ?? "";
+  const rawEmail = session?.user.email ?? "";
+  const email = rawEmail.endsWith("@team.alnajaar.app") ? rawEmail.split("@")[0] : rawEmail;
   const totalAlerts = counts.orders + counts.reviews;
 
   const sidebar = (
@@ -202,10 +222,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </Link>
               <span className="flex items-center gap-2.5">
                 <span className="flex size-10 items-center justify-center rounded-full bg-ink text-sm font-bold text-gold-light uppercase" aria-hidden="true">{email.slice(0, 1)}</span>
-                <span className="hidden max-w-[180px] flex-col leading-tight sm:flex"><span className="truncate text-sm font-semibold" dir="ltr">{email}</span><span className="text-xs text-muted">{tr("المدير", "Admin")}</span></span>
+                <span className="hidden max-w-[180px] flex-col leading-tight sm:flex"><span className="truncate text-sm font-semibold" dir="ltr">{email}</span><span className="text-xs text-muted">{roleName[role]}</span></span>
               </span>
             </header>
-            <main key={pathname} className="flex min-w-0 flex-1 flex-col bg-[#F7F6F3] px-4 py-6 md:px-8 md:py-7">{children}</main>
+            <main key={pathname} className="flex min-w-0 flex-1 flex-col bg-[#F7F6F3] px-4 py-6 md:px-8 md:py-7">
+              {allowed ? children : (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                  <p className="m-0 text-lg font-semibold">{tr("الصفحة دي مش ضمن صلاحيات حسابك", "This page isn't part of your account's access")}</p>
+                  <Link href="/admin" className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 font-semibold text-white">{tr("الرجوع للرئيسية", "Back to the dashboard")}</Link>
+                </div>
+              )}
+            </main>
           </div>
         </div>
       </ToastHost>

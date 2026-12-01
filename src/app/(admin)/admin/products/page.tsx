@@ -77,7 +77,18 @@ export default function Products() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load
   useEffect(() => { void load(); }, [load]);
 
-  const catName = (id: string | null) => { const c = cats.find((x) => x.id === id); return c ? (lang === "ar" ? c.name_ar : c.name_en) : tr("من غير قسم", "No category"); };
+  // main categories as groups, each followed by its sub-categories
+  const cn = (c: Category) => (lang === "ar" ? c.name_ar : c.name_en);
+  const catOptions = cats.filter((c) => !c.parent_id).map((m) => {
+    const subs = cats.filter((c) => c.parent_id === m.id);
+    return subs.length ? (
+      <optgroup key={m.id} label={cn(m)}>
+        <option value={m.id}>{cn(m)} — {tr("القسم كله", "whole category")}</option>
+        {subs.map((c) => <option key={c.id} value={c.id}>{cn(c)}</option>)}
+      </optgroup>
+    ) : <option key={m.id} value={m.id}>{cn(m)}</option>;
+  });
+  const catName = (id: string | null) => { const c = cats.find((x) => x.id === id); if (!c) return tr("من غير قسم", "No category"); const p = cats.find((x) => x.id === c.parent_id); return p ? `${cn(p)} › ${cn(c)}` : cn(c); };
   const counts = useMemo(() => {
     const ps = products ?? [];
     return { all: ps.length, live: ps.filter((p) => p.is_active).length, hidden: ps.filter((p) => !p.is_active).length, low: ps.filter((p) => total(p) > 0 && (p.variants ?? []).some((v) => v.stock > 0 && v.stock <= LOW)).length, out: ps.filter((p) => total(p) === 0).length };
@@ -240,7 +251,7 @@ export default function Products() {
         <SearchBox value={q} onChange={setQ} placeholder={tr("بحث بالاسم أو القسم…", "Search by name or category…")} label={tr("بحث في المنتجات", "Search products")} />
         <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label={tr("القسم", "Category")} className={`${inputCls} w-auto min-w-[160px] rounded-full`}>
           <option value="">{tr("كل الأقسام", "All categories")}</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.parent_id ? "— " : ""}{lang === "ar" ? c.name_ar : c.name_en}</option>)}
+          {catOptions}
         </select>
         <Chips label={tr("فلترة المنتجات", "Filter products")} value={filter} onChange={setFilter} items={[
           { key: "all", label: tr("الكل", "All"), count: counts.all }, { key: "live", label: tr("معروض", "Live"), count: counts.live }, { key: "hidden", label: tr("مخفي", "Hidden"), count: counts.hidden },
@@ -328,7 +339,7 @@ export default function Products() {
               <div data-err="category_id"><Field label={tr("القسم", "Category")} required error={errs.category_id} htmlFor="p-cat">
                 <select id="p-cat" value={d.category_id} onChange={(e) => set("category_id", e.target.value)} aria-invalid={!!errs.category_id} className={inputCls}>
                   <option value="">{tr("اختيار القسم", "Choose a category")}</option>
-                  {cats.map((c) => <option key={c.id} value={c.id}>{c.parent_id ? "— " : ""}{lang === "ar" ? c.name_ar : c.name_en}</option>)}
+                  {catOptions}
                 </select>
               </Field></div>
               <div className="grid grid-cols-2 gap-3">

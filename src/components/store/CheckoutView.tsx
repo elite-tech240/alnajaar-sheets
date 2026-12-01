@@ -4,15 +4,28 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { BanknotesIcon, GiftIcon, LockClosedIcon, ShoppingBagIcon } from "@heroicons/react/24/outline";
+import { BanknotesIcon, CheckIcon, DevicePhoneMobileIcon, DocumentDuplicateIcon, GiftIcon, LockClosedIcon, ShoppingBagIcon, BuildingLibraryIcon } from "@heroicons/react/24/outline";
 import type { Lang, Zone } from "@/lib/types";
-import type { AutoOffers, StoreInfo } from "@/lib/settings";
+import type { AutoOffers, PaymentKind, PaymentMethod, StoreInfo } from "@/lib/settings";
 import { formatPrice } from "@/lib/i18n";
 import { browserClient } from "@/lib/supabase";
 import { totals } from "@/lib/pricing";
 import { useCart } from "../cart";
 import { CouponBox, Steps, useCoupon } from "./CartView";
 import { BTN_P, INPUT, normPhone, PHONE_RE, tr, WRAP } from "./kit";
+
+export const PAY_ICON: Record<PaymentKind, typeof BanknotesIcon> = { cod: BanknotesIcon, instapay: BuildingLibraryIcon, wallet: DevicePhoneMobileIcon };
+const PAY_HINT = (lang: Lang): Record<PaymentKind, string> =>
+  lang === "ar" ? { cod: "الفحص الأول وبعدين الدفع", instapay: "تحويل فوري من تطبيق البنك", wallet: "فودافون كاش أو أي محفظة" } : { cod: "Check your order, then pay", instapay: "Instant transfer from your bank app", wallet: "Vodafone Cash or any wallet" };
+
+export function CopyButton({ text, lang }: { text: string; lang: Lang }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" onClick={() => { void navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1800); }} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-semibold">
+      {done ? <CheckIcon className="size-4 text-ok" /> : <DocumentDuplicateIcon className="size-4" />}{done ? (lang === "ar" ? "اتنسخ" : "Copied") : lang === "ar" ? "نسخ" : "Copy"}
+    </button>
+  );
+}
 
 export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones: Zone[]; offers: AutoOffers; store: StoreInfo }) {
   const t = tr(lang);
@@ -25,7 +38,10 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
   const coupon = useCoupon(lang, cart.subtotal);
   const zone = zones.find((z) => z.id === zoneId) ?? null;
   const sum = totals({ subtotal: cart.subtotal, count: cart.count, offers, coupon: coupon.result, zone });
-  const codAllowed = store.codOn && sum.total <= store.codMax;
+  const methods = store.payments.filter((m) => m.on);
+  const fits = (m: PaymentMethod) => !m.max || sum.total <= m.max;
+  const [payId, setPayId] = useState(methods.find((m) => fits(m))?.id ?? "");
+  const pay = methods.find((m) => m.id === payId && fits(m)) ?? null;
 
   const validate = (id: string, v: string): string => {
     if (id === "name") return v.trim().length < 3 ? t("الاسم بالكامل مطلوب", "Enter your full name") : "";
@@ -50,11 +66,11 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
     setErrs(er);
     const first = Object.keys(er).find((k) => er[k]);
     if (first) return document.getElementById(`co-${first}`)?.focus();
-    if (!codAllowed) return setServerErr(t("الدفع عند الاستلام مش متاح للطلب ده. التواصل معانا على واتساب لإكمال الطلب.", "Cash on delivery isn't available for this order. Message us on WhatsApp to continue."));
+    if (!pay) return setServerErr(t("اختيار طريقة الدفع مطلوب", "Choose a payment method"));
     setBusy(true);
     setServerErr(null);
     const payload = {
-      p_customer: { name: get("name"), phone: normPhone(get("phone")), email: "", zone_id: zoneId, area: get("area"), address: get("address"), notes: get("notes"), gift_wrap: cart.giftWrap, lang },
+      p_customer: { name: get("name"), phone: normPhone(get("phone")), email: "", zone_id: zoneId, area: get("area"), address: get("address"), notes: get("notes"), gift_wrap: cart.giftWrap, lang, payment: pay.id },
       p_items: cart.lines.map((l) => ({ variant_id: l.variantId, qty: l.qty })),
     };
     const sb = browserClient();
@@ -67,6 +83,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
         m.includes("out_of_stock") ? t("في منتج في السلة الكمية المطلوبة منه مش متوفرة دلوقتي. ممكن تقليل الكمية أو تغيير المقاس.", "An item in your cart isn't available in that quantity any more. Lower the quantity or change the size.")
           : m.includes("product_unavailable") ? t("في منتج في السلة مبقاش متاح. بعد إزالته من السلة يكمل الطلب عادي.", "An item in your cart is no longer available. Remove it and continue.")
             : m.includes("invalid_phone") ? t("رقم الموبايل مش صحيح", "The mobile number isn't valid")
+              : m.includes("payment_unavailable") ? t("طريقة الدفع دي مبقتش متاحة. ممكن اختيار طريقة تانية.", "This payment method isn't available any more. Choose another one.")
               : m.includes("cod_blocked") ? t("الدفع عند الاستلام مش متاح للرقم ده. التواصل معانا على واتساب لإكمال الطلب.", "Cash on delivery isn't available for this number. Message us on WhatsApp to continue.")
                 : t("حصلت مشكلة ومقدرناش نسجّل الطلب. ممكن المحاولة تاني، ولو المشكلة فضلت: خدمة العملاء على واتساب.", "Something went wrong and we couldn't place your order. Try again, or message us on WhatsApp."),
       );
@@ -75,7 +92,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
     }
     const num = (res.data as { order_number: number }).order_number;
     cart.clear();
-    router.push(`/${lang}/order/${num}`);
+    router.push(`/${lang}/order/${num}${pay.kind !== "cod" ? `?pay=${pay.id}` : ""}`);
   }
 
   if (cart.ready && !cart.lines.length)
@@ -133,12 +150,34 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
           </fieldset>
           <fieldset className={card}>
             <legend className={legend}>{t("طريقة الدفع", "Payment method")}</legend>
-            <label className={`flex min-h-16 items-center gap-3.5 rounded-xl border-2 px-4 ${codAllowed ? "border-ink bg-soft" : "border-line opacity-60"}`}>
-              <input type="radio" name="pay" defaultChecked disabled={!codAllowed} className="size-5 accent-ink" />
-              <BanknotesIcon className="size-6" />
-              <span className="flex flex-col"><span className="font-semibold">{t("الدفع عند الاستلام", "Cash on delivery")}</span><span className="text-[13px] text-muted">{codAllowed ? t("الفحص الأول وبعدين الدفع", "Check your order, then pay") : t(`متاح للطلبات لحد ${formatPrice(store.codMax, lang)}`, `Available for orders up to ${formatPrice(store.codMax, lang)}`)}</span></span>
-            </label>
-            <p className="m-0 text-sm text-muted">{t("الدفع بالكارت والتقسيط قريباً.", "Card payments and instalments coming soon.")}</p>
+            {!methods.length && <p className="m-0 text-sm text-sale">{t("مفيش طرق دفع متاحة دلوقتي. التواصل معانا على واتساب لإكمال الطلب.", "No payment methods are available right now. Message us on WhatsApp to continue.")}</p>}
+            <div role="radiogroup" aria-label={t("طريقة الدفع", "Payment method")} className="flex flex-col gap-2.5">
+              {methods.map((m) => {
+                const ok = fits(m);
+                const on = pay?.id === m.id;
+                const Icon = PAY_ICON[m.kind];
+                return (
+                  <div key={m.id} className={`rounded-xl border-2 transition-colors ${on ? "border-ink bg-soft" : "border-line"} ${ok ? "" : "opacity-60"}`}>
+                    <label className="flex min-h-16 cursor-pointer items-center gap-3.5 px-4 py-3">
+                      <input type="radio" name="pay" checked={on} disabled={!ok} onChange={() => setPayId(m.id)} className="size-5 accent-ink" />
+                      <Icon className="size-6 flex-none" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="font-semibold">{m.name[lang]}</span>
+                        <span className="text-[13px] text-muted">{ok ? m.note[lang] || PAY_HINT(lang)[m.kind] : t(`متاح للطلبات لحد ${formatPrice(m.max, lang)}`, `Available for orders up to ${formatPrice(m.max, lang)}`)}</span>
+                      </span>
+                    </label>
+                    {on && m.kind !== "cod" && m.account && (
+                      <div className="animate-fade-in mx-4 mb-4 flex flex-col gap-2 rounded-lg bg-white p-3.5 text-sm">
+                        <span className="text-muted">{m.kind === "instapay" ? t("التحويل على InstaPay لـ", "Transfer on InstaPay to") : t("التحويل على رقم المحفظة", "Transfer to the wallet number")}</span>
+                        <span className="flex items-center justify-between gap-2"><b className="text-base" dir="ltr">{m.account}</b><CopyButton text={m.account} lang={lang} /></span>
+                        {m.holder && <span className="text-muted">{t("باسم: ", "Name: ")}{m.holder}</span>}
+                        <span className="text-[13px] text-muted">{t("بعد تأكيد الطلب، صورة التحويل بتتبعت على واتساب، والطلب بيتجهّز بعد مراجعتها.", "After placing the order, send the transfer screenshot on WhatsApp; we prepare the order once it's checked.")}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </fieldset>
         </div>
 

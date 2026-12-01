@@ -1,21 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { PencilSquareIcon, PlusIcon, TrashIcon, UserPlusIcon } from "@heroicons/react/24/outline";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowPathIcon, ArrowUturnLeftIcon, BanknotesIcon, BuildingLibraryIcon, DevicePhoneMobileIcon, EyeIcon, EyeSlashIcon, LockClosedIcon, PencilSquareIcon, PlusIcon, ShieldCheckIcon, TrashIcon, TruckIcon, UserPlusIcon,
+} from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Zone } from "@/lib/types";
-import { DEFAULT_STORE, withDefaults, type StoreInfo } from "@/lib/settings";
-import { useAdmin } from "@/components/admin/AdminShell";
-import { Badge, btn, Card, Chips, Confirm, Field, inputCls, isMissingTable, Modal, PageHead, SaveBar, SetupNotice, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { DEFAULT_STORE, withDefaults, type L2, type PaymentKind, type PaymentMethod, type StoreInfo } from "@/lib/settings";
+import { useAdmin, type Role } from "@/components/admin/AdminShell";
+import { Badge, btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, SaveBar, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
 
 type Tab = "store" | "delivery" | "payment" | "policies" | "team";
-type Invite = { id: string; email: string; role: "admin" | "orders" | "content"; created_at: string };
+type Member = { user_id: string; role: Role; username: string | null; name: string | null; email: string; created_at: string; last_sign_in_at: string | null };
 type ZoneDraft = { id?: string; name_ar: string; name_en: string; fee: string; free_over: string; is_active: boolean };
+type MemberDraft = { user_id?: string; name: string; username: string; password: string; role: Role };
+
+const PAY_ICON: Record<PaymentKind, typeof BanknotesIcon> = { cod: BanknotesIcon, instapay: BuildingLibraryIcon, wallet: DevicePhoneMobileIcon };
+const PAY_DEFAULT_NAME: Record<PaymentKind, L2> = { cod: { ar: "الدفع عند الاستلام", en: "Cash on delivery" }, instapay: { ar: "InstaPay", en: "InstaPay" }, wallet: { ar: "محفظة إلكترونية", en: "Mobile wallet" } };
+
+/** Textarea that grows with its content. */
+function AutoText({ id, value, onChange, dir }: { id: string; value: string; onChange: (v: string) => void; dir: "rtl" | "ltr" }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.max(120, el.scrollHeight)}px`; } }, [value]);
+  return <textarea ref={ref} id={id} value={value} onChange={(e) => onChange(e.target.value)} dir={dir} rows={4} className="w-full resize-none rounded-xl border-[1.5px] border-line bg-[#FCFBF9] px-4 py-3.5 text-[15px] leading-[1.8] text-text transition-colors focus:border-ink focus:bg-white focus:outline-none" />;
+}
 
 export default function Settings() {
-  const { tr, lang, session } = useAdmin();
+  const { tr, lang, session, role } = useAdmin();
   const toast = useToast();
+  const canTeam = role === "owner" || role === "admin";
   const [tab, setTab] = useState<Tab>("store");
   const [store, setStore] = useState<StoreInfo | null>(null);
   const [saved, setSaved] = useState<StoreInfo | null>(null);
@@ -25,23 +39,36 @@ export default function Settings() {
   const [zones, setZones] = useState<Zone[] | null>(null);
   const [zone, setZone] = useState<ZoneDraft | null>(null);
   const [delZone, setDelZone] = useState<Zone | null>(null);
-  const [invites, setInvites] = useState<Invite[]>([]);
-  const [inviting, setInviting] = useState(false);
-  const [inv, setInv] = useState<{ email: string; role: Invite["role"] }>({ email: "", role: "orders" });
-  const [delInv, setDelInv] = useState<Invite | null>(null);
+  const [pay, setPay] = useState<PaymentMethod | null>(null);
+  const [delPay, setDelPay] = useState<PaymentMethod | null>(null);
+  const [polLang, setPolLang] = useState<Record<string, "ar" | "en">>({});
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [member, setMember] = useState<MemberDraft | null>(null);
+  const [delMember, setDelMember] = useState<Member | null>(null);
+  const [showPw, setShowPw] = useState(false);
 
+  const loadTeam = useCallback(async () => {
+    const { data, error } = await browserClient().rpc("team_members");
+    setMembers(error ? [] : ((data ?? []) as Member[]));
+  }, []);
   const load = useCallback(async () => {
     const sb = browserClient();
-    const [s, z, i] = await Promise.all([sb.from("store_settings").select("value").eq("key", "store").maybeSingle(), sb.from("shipping_zones").select("*").order("sort"), sb.from("team_invites").select("*").order("created_at")]);
+    const [s, z] = await Promise.all([sb.from("store_settings").select("value").eq("key", "store").maybeSingle(), sb.from("shipping_zones").select("*").order("sort")]);
     setMissing(isMissingTable(s.error));
     const v = withDefaults("store", (s.data as { value?: unknown } | null)?.value);
     setStore(v);
     setSaved(v);
     setZones((z.data ?? []) as Zone[]);
-    setInvites((i.data ?? []) as Invite[]);
-  }, []);
+    void loadTeam();
+  }, [loadTeam]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load
   useEffect(() => { void load(); }, [load]);
+
+  async function writeStore(next: StoreInfo) {
+    const { error } = await browserClient().from("store_settings").upsert({ key: "store", value: next, updated_at: new Date().toISOString() });
+    if (error) toast(isMissingTable(error) ? tr("الإعدادات محتاجة تحديث قاعدة البيانات الأول.", "Settings need the database update first.") : tr("مقدرناش نحفظ الإعدادات.", "Couldn't save settings."), "err");
+    return !error;
+  }
 
   async function saveStore() {
     if (!store) return;
@@ -49,18 +76,57 @@ export default function Settings() {
     if (!store.name.ar.trim() || !store.name.en.trim()) e.name = tr("اسم المتجر مطلوب باللغتين", "Store name is required in both languages");
     if (store.whatsapp && !/^01[0125][0-9]{8}$/.test(store.whatsapp.replace(/\s/g, ""))) e.whatsapp = tr("رقم موبايل مصري من 11 رقم", "An 11-digit Egyptian mobile number");
     if (store.email && !/^\S+@\S+\.\S+$/.test(store.email)) e.email = tr("الإيميل مش صحيح", "The email isn't valid");
-    for (const k of ["instagram", "facebook"] as const) if (store[k] && !/^https?:\/\//.test(store[k])) e[k] = tr("الرابط لازم يبدأ بـ https://", "The link must start with https://");
+    for (const k of ["instagram", "facebook", "tiktok"] as const) if (store[k] && !/^https?:\/\//.test(store[k])) e[k] = tr("الرابط لازم يبدأ بـ https://", "The link must start with https://");
     if (!(store.returnDays >= 0)) e.returnDays = tr("عدد أيام صحيح", "A valid number of days");
     setErrs(e);
     if (Object.keys(e).length) { setTab(e.returnDays ? "policies" : "store"); return; }
     setBusy(true);
-    const { error } = await browserClient().from("store_settings").upsert({ key: "store", value: { ...store, whatsapp: store.whatsapp.replace(/\s/g, "") }, updated_at: new Date().toISOString() });
+    const next = { ...store, whatsapp: store.whatsapp.replace(/\s/g, ""), payments: saved?.payments ?? store.payments };
+    const ok = await writeStore(next);
     setBusy(false);
-    if (error) return toast(isMissingTable(error) ? tr("الإعدادات محتاجة تحديث قاعدة البيانات الأول.", "Settings need the database update first.") : tr("مقدرناش نحفظ الإعدادات.", "Couldn't save settings."), "err");
-    setSaved(store);
+    if (!ok) return;
+    setStore(next);
+    setSaved(next);
     toast(tr("الإعدادات اتحفظت", "Settings saved"));
   }
 
+  /* ---------- payments (saved right away) ---------- */
+  async function savePayments(list: PaymentMethod[], msg: string) {
+    if (!saved || !store) return false;
+    setBusy(true);
+    const ok = await writeStore({ ...saved, payments: list });
+    setBusy(false);
+    if (!ok) return false;
+    setSaved({ ...saved, payments: list });
+    setStore({ ...store, payments: list });
+    toast(msg);
+    return true;
+  }
+  function openPay(m?: PaymentMethod, kind: PaymentKind = "instapay") {
+    setErrs({});
+    setPay(m ? { ...m } : { id: uid(), kind, on: true, name: PAY_DEFAULT_NAME[kind], account: "", holder: "", note: { ar: "", en: "" }, max: 0 });
+  }
+  async function submitPay() {
+    if (!pay || !store) return;
+    const e: Record<string, string> = {};
+    if (!pay.name.ar.trim() || !pay.name.en.trim()) e.pname = tr("الاسم مطلوب باللغتين", "The name is required in both languages");
+    if (pay.kind === "wallet" && !/^01[0125][0-9]{8}$/.test(pay.account.replace(/\s/g, ""))) e.account = tr("رقم المحفظة لازم يكون 11 رقم يبدأ بـ 01", "The wallet number must be 11 digits starting with 01");
+    if (pay.kind === "instapay" && pay.account.trim().length < 4) e.account = tr("عنوان InstaPay أو الرقم مطلوب", "The InstaPay address or number is required");
+    if (pay.max < 0) e.max = tr("مبلغ صحيح", "A valid amount");
+    setErrs(e);
+    if (Object.keys(e).length) return;
+    const clean = { ...pay, account: pay.account.trim(), holder: pay.holder.trim() };
+    const exists = store.payments.some((m) => m.id === clean.id);
+    const ok = await savePayments(exists ? store.payments.map((m) => (m.id === clean.id ? clean : m)) : [...store.payments, clean], exists ? tr("طريقة الدفع اتحفظت", "Payment method saved") : tr("طريقة الدفع اتضافت وظاهرة في الدفع", "Payment method added and shown at checkout"));
+    if (ok) setPay(null);
+  }
+  function togglePay(m: PaymentMethod, on: boolean) {
+    if (!store) return;
+    if (!on && store.payments.filter((x) => x.on).length === 1) return toast(tr("لازم طريقة دفع واحدة على الأقل تفضل شغّالة", "At least one payment method must stay on"), "err");
+    void savePayments(store.payments.map((x) => (x.id === m.id ? { ...x, on } : x)), on ? tr(`${m.name.ar} اشتغلت`, `${m.name.en} is on`) : tr(`${m.name.ar} اتقفلت`, `${m.name.en} is off`));
+  }
+
+  /* ---------- delivery areas ---------- */
   async function saveZone() {
     if (!zone) return;
     const e: Record<string, string> = {};
@@ -95,39 +161,66 @@ export default function Settings() {
     void load();
   }
 
-  async function invite() {
-    const email = inv.email.trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErrs({ inv: tr("الإيميل مش صحيح", "The email isn't valid") });
-    if (invites.some((i) => i.email === email) || email === session?.user.email) return setErrs({ inv: tr("الإيميل ده موجود في الفريق بالفعل", "This email is already on the team") });
+  /* ---------- team ---------- */
+  const genPassword = () => {
+    const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const arr = new Uint32Array(12);
+    crypto.getRandomValues(arr);
+    return [...arr].map((n) => a[n % a.length]).join("");
+  };
+  async function submitMember() {
+    if (!member) return;
+    const e: Record<string, string> = {};
+    const uname = member.username.trim().toLowerCase();
+    if (!member.user_id && !/^[a-z0-9._-]{3,30}$/.test(uname)) e.username = tr("من 3 لـ 30 حرف إنجليزي صغير أو رقم أو . _ -", "3–30 lowercase English letters, digits or . _ -");
+    if (!member.user_id && (members ?? []).some((m) => m.username === uname)) e.username = tr("اسم المستخدم ده موجود", "This username is taken");
+    if ((!member.user_id || member.password) && member.password.length < 8) e.password = tr("8 حروف على الأقل", "At least 8 characters");
+    if (member.name.trim().length < 2) e.mname = tr("الاسم مطلوب", "Name is required");
+    setErrs(e);
+    if (Object.keys(e).length) return;
     setBusy(true);
-    const { error } = await browserClient().from("team_invites").insert({ email, role: inv.role });
+    const sb = browserClient();
+    const res = member.user_id
+      ? await sb.rpc("admin_update_member", { p_user: member.user_id, p_role: member.role, p_name: member.name.trim(), p_password: member.password || null })
+      : await sb.rpc("admin_create_member", { p_username: uname, p_password: member.password, p_name: member.name.trim(), p_role: member.role });
     setBusy(false);
-    if (error) return toast(isMissingTable(error) ? tr("الفريق محتاج تحديث قاعدة البيانات الأول.", "The team needs the database update first.") : tr("مقدرناش نبعت الدعوة.", "Couldn't send the invite."), "err");
-    toast(tr(`اتسجّلت دعوة ${email}`, `Invite for ${email} recorded`));
-    setInviting(false);
-    setInv({ email: "", role: "orders" });
-    void load();
+    if (res.error) {
+      const m = res.error.message;
+      return toast(m.includes("username_taken") ? tr("اسم المستخدم ده موجود", "This username is taken") : m.includes("not_allowed") ? tr("الصلاحية دي مش متاحة لحسابك", "Your account can't do this") : m.includes("weak_password") ? tr("الباسورد لازم 8 حروف على الأقل", "The password must be at least 8 characters") : tr("مقدرناش نحفظ العضو.", "Couldn't save the member."), "err");
+    }
+    toast(member.user_id ? tr("بيانات العضو اتحفظت", "Member saved") : tr(`العضو اتضاف — الدخول باسم المستخدم «${uname}»`, `Member added — they sign in as “${uname}”`));
+    setMember(null);
+    void loadTeam();
   }
-  async function removeInvite() {
-    if (!delInv) return;
+  async function removeMember() {
+    if (!delMember) return;
     setBusy(true);
-    await browserClient().from("team_invites").delete().eq("id", delInv.id);
+    const { error } = await browserClient().rpc("admin_delete_member", { p_user: delMember.user_id });
     setBusy(false);
-    toast(tr("اتشال من الفريق", "Removed from the team"));
-    setDelInv(null);
-    void load();
+    if (error) return toast(tr("مقدرناش نشيل العضو.", "Couldn't remove the member."), "err");
+    toast(tr("العضو اتشال من الفريق", "Member removed"));
+    setDelMember(null);
+    void loadTeam();
   }
 
   if (!store) return <Skeleton rows={6} />;
-  const dirty = JSON.stringify(store) !== JSON.stringify(saved);
+  const dirty = JSON.stringify({ ...store, payments: [] }) !== JSON.stringify({ ...saved, payments: [] });
   const set = <K extends keyof StoreInfo>(k: K, v: StoreInfo[K]) => { setStore({ ...store, [k]: v }); if (errs[k as string]) setErrs((e) => ({ ...e, [k]: "" })); };
-  const roleLabel = { admin: tr("مدير", "Admin"), orders: tr("الطلبات بس", "Orders only"), content: tr("المحتوى والمنتجات", "Content & products") };
+  const roleInfo: Record<Role, [string, string]> = {
+    owner: [tr("المالك", "Owner"), tr("كل الصلاحيات", "Full access")],
+    admin: [tr("مدير", "Admin"), tr("كل حاجة، ومنها إضافة أعضاء الطلبات والمحتوى", "Everything, including adding orders and content members")],
+    orders: [tr("الطلبات", "Orders"), tr("الرئيسية والطلبات والعملاء", "Dashboard, orders and customers")],
+    content: [tr("المحتوى", "Content"), tr("المنتجات والأقسام والعروض وواجهة المتجر والتقييمات", "Products, categories, offers, storefront and reviews")],
+  };
+  const assignable: Role[] = role === "owner" ? ["admin", "orders", "content"] : ["orders", "content"];
+  const display = (m: Member) => m.username ?? m.email;
+  const meId = session?.user.id;
 
   return (
     <>
       <PageHead title={tr("الإعدادات", "Settings")} />
       {missing && <SetupNotice tr={tr} />}
-      <div className="mb-5"><Chips label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, { key: "team", label: tr("فريق العمل", "Team") }]} /></div>
+      <div className="mb-5"><Chips label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, ...(canTeam ? [{ key: "team" as const, label: tr("فريق العمل", "Team") }] : [])]} /></div>
 
       {tab === "store" && (
         <Card className="flex flex-col gap-4">
@@ -137,8 +230,12 @@ export default function Settings() {
             <Field label={tr("اسم المتجر بالإنجليزي", "Store name (English)")} required htmlFor="s-nen"><TextInput id="s-nen" value={store.name.en} onChange={(v) => set("name", { ...store.name, en: v })} ltr /></Field>
             <Field label={tr("رقم الواتساب", "WhatsApp number")} error={errs.whatsapp} hint={tr("بيظهر في الفوتر وزرار المحادثة", "Shown in the footer and the chat button")} htmlFor="s-wa"><TextInput id="s-wa" type="tel" inputMode="numeric" value={store.whatsapp} onChange={(v) => set("whatsapp", v)} error={errs.whatsapp} placeholder="01X XXXX XXXX" ltr /></Field>
             <Field label={tr("الإيميل", "Email")} error={errs.email} htmlFor="s-em"><TextInput id="s-em" type="email" value={store.email} onChange={(v) => set("email", v)} error={errs.email} placeholder="hello@example.com" ltr /></Field>
-            <Field label={tr("لينك إنستجرام", "Instagram link")} error={errs.instagram} htmlFor="s-ig"><TextInput id="s-ig" value={store.instagram} onChange={(v) => set("instagram", v)} error={errs.instagram} placeholder="https://instagram.com/…" ltr /></Field>
+          </div>
+          <h3 className="m-0 mt-2 text-[15px] font-bold">{tr("السوشيال ميديا", "Social media")}</h3>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <Field label={tr("لينك فيسبوك", "Facebook link")} error={errs.facebook} htmlFor="s-fb"><TextInput id="s-fb" value={store.facebook} onChange={(v) => set("facebook", v)} error={errs.facebook} placeholder="https://facebook.com/…" ltr /></Field>
+            <Field label={tr("لينك إنستجرام", "Instagram link")} error={errs.instagram} htmlFor="s-ig"><TextInput id="s-ig" value={store.instagram} onChange={(v) => set("instagram", v)} error={errs.instagram} placeholder="https://instagram.com/…" ltr /></Field>
+            <Field label={tr("لينك تيك توك", "TikTok link")} error={errs.tiktok} htmlFor="s-tt"><TextInput id="s-tt" value={store.tiktok} onChange={(v) => set("tiktok", v)} error={errs.tiktok} placeholder="https://tiktok.com/@…" ltr /></Field>
           </div>
         </Card>
       )}
@@ -149,7 +246,7 @@ export default function Settings() {
             <div><h2 className="m-0 text-lg font-bold">{tr("مناطق التوصيل", "Delivery areas")}</h2><p className="m-0 text-sm text-muted">{tr("العميل بيختار المحافظة في الدفع، والمصاريف بتتحسب لوحدها.", "Customers pick a governorate at checkout and the fee is added automatically.")}</p></div>
             <button type="button" onClick={() => { setErrs({}); setZone({ name_ar: "", name_en: "", fee: "", free_over: "", is_active: true }); }} className={btn.secondary}><PlusIcon className="size-[18px]" />{tr("منطقة جديدة", "New area")}</button>
           </div>
-          {!zones ? <div className="p-5"><Skeleton rows={3} /></div> : (
+          {!zones ? <div className="p-5"><Skeleton rows={3} /></div> : zones.length === 0 ? <Empty icon={<TruckIcon className="size-7" />} title={tr("مفيش مناطق توصيل", "No delivery areas")} /> : (
             <table className="w-full border-collapse text-[15px]">
               <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("المحافظة", "Governorate"), tr("مصاريف التوصيل", "Fee"), tr("مجاني فوق", "Free over"), tr("متاحة", "Available"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
               <tbody>
@@ -173,42 +270,128 @@ export default function Settings() {
 
       {tab === "payment" && (
         <Card className="flex flex-col gap-4">
-          <h2 className="m-0 text-lg font-bold">{tr("طرق الدفع", "Payment methods")}</h2>
-          <div className="flex flex-col gap-4 rounded-xl border border-line p-4">
-            <div className="flex items-center justify-between gap-3"><span className="flex flex-col"><b>{tr("الدفع عند الاستلام", "Cash on delivery")}</b><span className="text-sm text-muted">{tr("العميل بيدفع للمندوب لما الطلب يوصل", "The customer pays the courier on delivery")}</span></span><Switch on={store.codOn} onChange={(v) => set("codOn", v)} label={tr("الدفع عند الاستلام", "Cash on delivery")} /></div>
-            <Field label={tr("أقصى قيمة للطلب بالدفع عند الاستلام (ج.م)", "Maximum order for cash on delivery (EGP)")} hint={tr("الطلبات الأكبر بتحتاج تواصل على واتساب", "Larger orders are asked to contact you on WhatsApp")} htmlFor="s-codmax"><TextInput id="s-codmax" type="number" min={0} value={store.codMax} disabled={!store.codOn} onChange={(v) => set("codMax", Number(v) || 0)} ltr /></Field>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="m-0 text-lg font-bold">{tr("طرق الدفع", "Payment methods")}</h2><p className="m-0 text-sm text-muted">{tr("الطرق الشغّالة بتظهر للعميل في صفحة الدفع بنفس الترتيب.", "Active methods appear at checkout in this order.")}</p></div>
+            <button type="button" onClick={() => openPay()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("طريقة دفع", "Payment method")}</button>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-line-2 p-4 text-muted"><span className="flex flex-col"><b className="text-text">{tr("الكارت والتقسيط", "Cards & instalments")}</b><span className="text-sm">Paymob</span></span><Badge>{tr("قريباً", "Coming soon")}</Badge></div>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {store.payments.map((m) => {
+              const Icon = PAY_ICON[m.kind];
+              return (
+                <li key={m.id} className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 ${m.on ? "border-line" : "border-dashed border-line-2 opacity-70"}`}>
+                  <span className={`flex size-12 flex-none items-center justify-center rounded-full ${m.kind === "cod" ? "bg-ok-bg text-ok" : m.kind === "instapay" ? "bg-[#EEE7FA] text-[#5B2A9D]" : "bg-[#FDE8E8] text-[#B4232A]"}`}><Icon className="size-6" /></span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2"><b className="text-[16px]">{m.name[lang]}</b><Badge>{m.kind === "cod" ? tr("عند الاستلام", "On delivery") : m.kind === "instapay" ? "InstaPay" : tr("محفظة", "Wallet")}</Badge></span>
+                    {m.account && <span className="text-sm" dir="ltr" style={{ textAlign: lang === "ar" ? "right" : "left" }}>{m.account}{m.holder ? ` · ${m.holder}` : ""}</span>}
+                    <span className="text-xs text-muted">{m.max ? tr(`للطلبات لحد ${formatPrice(m.max, lang)}`, `Orders up to ${formatPrice(m.max, lang)}`) : tr("لأي قيمة طلب", "Any order value")}</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Switch on={m.on} disabled={busy} onChange={(on) => togglePay(m, on)} label={tr(`تشغيل ${m.name.ar}`, `Turn on ${m.name.en}`)} />
+                    <button type="button" onClick={() => openPay(m)} aria-label={tr(`تعديل ${m.name.ar}`, `Edit ${m.name.en}`)} className={btn.icon}><PencilSquareIcon className="size-5" /></button>
+                    <button type="button" onClick={() => setDelPay(m)} disabled={store.payments.length < 2} aria-label={tr(`حذف ${m.name.ar}`, `Delete ${m.name.en}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="m-0 text-sm text-muted">{tr("في InstaPay والمحافظ، العميل بيشوف الرقم بعد الطلب ويبعت صورة التحويل على واتساب. من صفحة الطلب في الأدمن بتعلّم إن «التحويل وصل».", "With InstaPay and wallets, customers see the account after ordering and send the receipt on WhatsApp. Mark “Transfer received” on the order in the admin.")}</p>
         </Card>
       )}
 
       {tab === "policies" && (
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-wrap items-center justify-between gap-4">
+            <span className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-full bg-soft"><ArrowUturnLeftIcon className="size-5" /></span><span className="flex flex-col"><b>{tr("مدة الإرجاع", "Return window")}</b><span className="text-sm text-muted">{tr("بتظهر في مميزات الشراء وصفحة المنتج", "Shown in the shopping perks and product page")}</span></span></span>
+            <label className="flex items-center gap-2 text-sm font-semibold"><input type="number" min={0} value={store.returnDays} onChange={(e) => set("returnDays", Number(e.target.value))} aria-invalid={!!errs.returnDays} aria-label={tr("أيام الإرجاع", "Return days")} dir="ltr" className={`${inputCls} w-24 text-center`} />{tr("يوم", "days")}</label>
+          </Card>
+          {([["shipping", TruckIcon, tr("الشحن والتوصيل", "Shipping & delivery")], ["returns", ArrowUturnLeftIcon, tr("الإرجاع والاستبدال", "Returns & exchanges")], ["privacy", ShieldCheckIcon, tr("الخصوصية", "Privacy")]] as const).map(([k, Icon, l]) => {
+            const g = polLang[k] ?? lang;
+            const val = store.policies[k][g];
+            const changed = store.policies[k].ar !== DEFAULT_STORE.policies[k].ar || store.policies[k].en !== DEFAULT_STORE.policies[k].en;
+            return (
+              <Card key={k} className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-full bg-soft"><Icon className="size-5" /></span><span className="flex flex-col"><b className="text-[16px]">{l}</b><span className="text-sm text-muted">{tr("بتظهر في صفحة المساعدة", "Shown on the help page")}</span></span></span>
+                  <div role="tablist" aria-label={tr("اللغة", "Language")} className="flex rounded-full bg-soft p-1">
+                    {(["ar", "en"] as const).map((x) => (
+                      <button key={x} type="button" role="tab" aria-selected={g === x} onClick={() => setPolLang({ ...polLang, [k]: x })} className={`min-h-9 rounded-full px-4 text-sm font-semibold ${g === x ? "bg-white shadow-sm" : "text-muted"}`}>{x === "ar" ? "العربي" : "English"}</button>
+                    ))}
+                  </div>
+                </div>
+                <label htmlFor={`pol-${k}`} className="sr-only">{l} — {g === "ar" ? tr("بالعربي", "Arabic") : tr("بالإنجليزي", "English")}</label>
+                <AutoText id={`pol-${k}`} value={val} dir={g === "ar" ? "rtl" : "ltr"} onChange={(v) => set("policies", { ...store.policies, [k]: { ...store.policies[k], [g]: v } })} />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>{tr(`${val.trim().split(/\s+/).filter(Boolean).length} كلمة`, `${val.trim().split(/\s+/).filter(Boolean).length} words`)}{!store.policies[k][g === "ar" ? "en" : "ar"].trim() && <span className="ms-2 font-semibold text-sale">{g === "ar" ? tr("النسخة الإنجليزي فاضية", "English version is empty") : tr("النسخة العربي فاضية", "Arabic version is empty")}</span>}</span>
+                  {changed && <button type="button" onClick={() => set("policies", { ...store.policies, [k]: DEFAULT_STORE.policies[k] })} className="inline-flex min-h-9 items-center gap-1 font-semibold text-text underline underline-offset-2"><ArrowPathIcon className="size-3.5" />{tr("رجوع للنص الافتراضي", "Restore default")}</button>}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "team" && canTeam && (
         <Card className="flex flex-col gap-4">
-          <h2 className="m-0 text-lg font-bold">{tr("السياسات", "Policies")}</h2>
-          <Field label={tr("أيام الإرجاع", "Return window (days)")} error={errs.returnDays} hint={tr("بيظهر في مميزات الشراء وصفحة المنتج", "Shown in the shopping perks and product page")} htmlFor="s-rd"><TextInput id="s-rd" type="number" min={0} value={store.returnDays} onChange={(v) => set("returnDays", Number(v))} error={errs.returnDays} ltr className={`${inputCls} max-w-[160px]`} /></Field>
-          {([["shipping", tr("الشحن والتوصيل", "Shipping & delivery")], ["returns", tr("الإرجاع والاستبدال", "Returns & exchanges")], ["privacy", tr("الخصوصية", "Privacy")]] as const).map(([k, l]) => (
-            <fieldset key={k} className="m-0 grid grid-cols-1 gap-3 border-0 border-t border-line p-0 pt-4 sm:grid-cols-2">
-              <legend className="float-start mb-2 w-full text-[15px] font-bold">{l}</legend>
-              {(["ar", "en"] as const).map((g) => <Field key={g} label={g === "ar" ? tr("بالعربي", "Arabic") : tr("بالإنجليزي", "English")} htmlFor={`pol-${k}-${g}`}><textarea id={`pol-${k}-${g}`} rows={4} value={store.policies[k][g]} onChange={(e) => set("policies", { ...store.policies, [k]: { ...store.policies[k], [g]: e.target.value } })} dir={g === "ar" ? "rtl" : "ltr"} className="w-full rounded-xl border-[1.5px] border-line-2 px-3.5 py-2.5 text-[15px]" /></Field>)}
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("فريق العمل", "Team")}</h2><p className="m-0 text-sm text-muted">{tr("كل عضو بيدخل لوحة التحكم باسم المستخدم والباسورد، وبيشوف الأقسام اللي في صلاحيته بس.", "Each member signs in with a username and password and sees only the sections their role allows.")}</p></div><button type="button" onClick={() => { setErrs({}); setShowPw(true); setMember({ name: "", username: "", password: genPassword(), role: assignable[assignable.length - 1] }); }} className={btn.primary}><UserPlusIcon className="size-[18px]" />{tr("إضافة عضو", "Add member")}</button></div>
+          {!members ? <Skeleton rows={3} /> : (
+            <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-2xl border border-line p-0">
+              {members.map((m) => {
+                const protectedRow = m.role === "owner" || m.user_id === meId || (role === "admin" && m.role === "admin");
+                return (
+                  <li key={m.user_id} className="flex flex-wrap items-center gap-3 p-3.5">
+                    <span className={`flex size-11 flex-none items-center justify-center rounded-full text-sm font-bold uppercase ${m.role === "owner" ? "bg-ink text-gold-light" : "bg-soft"}`}>{(m.name ?? display(m))[0]}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex flex-wrap items-center gap-2"><b className="truncate">{m.name ?? display(m)}</b>{m.user_id === meId && <span className="text-xs text-muted">{tr("(ده حسابك)", "(you)")}</span>}</span>
+                      <span className="truncate text-sm text-muted" dir="ltr" style={{ textAlign: lang === "ar" ? "right" : "left" }}>{display(m)}</span>
+                      <span className="text-xs text-muted">{m.last_sign_in_at ? tr(`آخر دخول ${fmtDate(m.last_sign_in_at, lang)}`, `Last sign-in ${fmtDate(m.last_sign_in_at, lang)}`) : tr("لسه ما دخلش", "Hasn't signed in yet")}</span>
+                    </span>
+                    <Badge className={m.role === "owner" ? "bg-ink text-gold-light" : m.role === "admin" ? "bg-gold-pale text-gold-text" : "bg-soft text-text"}>{roleInfo[m.role][0]}</Badge>
+                    <span className="flex">
+                      <button type="button" disabled={m.role === "owner" || (role === "admin" && m.role === "admin" && m.user_id !== meId)} onClick={() => { setErrs({}); setShowPw(false); setMember({ user_id: m.user_id, name: m.name ?? "", username: m.username ?? "", password: "", role: m.role }); }} aria-label={tr(`تعديل ${m.name ?? display(m)}`, `Edit ${m.name ?? display(m)}`)} className={btn.icon}><PencilSquareIcon className="size-5" /></button>
+                      <button type="button" disabled={protectedRow} onClick={() => setDelMember(m)} aria-label={tr(`إزالة ${m.name ?? display(m)}`, `Remove ${m.name ?? display(m)}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {(tab === "store" || tab === "policies") && <SaveBar dirty={dirty} busy={busy} onSave={saveStore} onDiscard={() => { if (saved) setStore({ ...saved }); setErrs({}); }} tr={tr} />}
+
+      <Modal open={!!pay} onClose={() => setPay(null)} busy={busy} width={600} title={pay && store.payments.some((m) => m.id === pay.id) ? tr("تعديل طريقة دفع", "Edit payment method") : tr("طريقة دفع جديدة", "New payment method")} footer={<>
+        <button type="button" onClick={() => setPay(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
+        <button type="button" onClick={submitPay} disabled={busy} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : tr("حفظ", "Save")}</button>
+      </>}>
+        {pay && (
+          <>
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-2 text-sm font-semibold">{tr("النوع", "Type")}</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {(["instapay", "wallet", "cod"] as PaymentKind[]).map((k) => {
+                  const Icon = PAY_ICON[k];
+                  return <button key={k} type="button" aria-pressed={pay.kind === k} onClick={() => setPay({ ...pay, kind: k, name: store.payments.some((m) => m.id === pay.id) ? pay.name : PAY_DEFAULT_NAME[k] })} className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-[1.5px] text-sm font-semibold ${pay.kind === k ? "border-ink bg-soft" : "border-line"}`}><Icon className="size-6" />{k === "cod" ? tr("عند الاستلام", "On delivery") : k === "instapay" ? "InstaPay" : tr("محفظة", "Wallet")}</button>;
+                })}
+              </div>
             </fieldset>
-          ))}
-          <button type="button" onClick={() => set("policies", DEFAULT_STORE.policies)} className={`${btn.ghost} self-start text-muted`}>{tr("رجوع للنص الافتراضي", "Restore default text")}</button>
-        </Card>
-      )}
-
-      {tab === "team" && (
-        <Card className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("فريق العمل", "Team")}</h2><p className="m-0 text-sm text-muted">{tr("الناس اللي ليهم دخول على لوحة التحكم", "People who can use the admin panel")}</p></div><button type="button" onClick={() => { setErrs({}); setInviting(true); }} className={btn.secondary}><UserPlusIcon className="size-[18px]" />{tr("دعوة عضو", "Invite member")}</button></div>
-          <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line p-0">
-            <li className="flex items-center gap-3 p-3"><span className="flex size-10 items-center justify-center rounded-full bg-ink text-sm font-bold text-gold-light uppercase">{session?.user.email?.[0]}</span><span className="flex min-w-0 flex-1 flex-col"><b className="truncate" dir="ltr">{session?.user.email}</b><span className="text-xs text-muted">{tr("ده حسابك", "This is you")}</span></span><Badge className="bg-ink text-gold-light">{tr("المالك", "Owner")}</Badge></li>
-            {invites.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 p-3"><span className="flex size-10 items-center justify-center rounded-full bg-soft text-sm font-bold uppercase">{i.email[0]}</span><span className="flex min-w-0 flex-1 flex-col"><b className="truncate" dir="ltr">{i.email}</b><span className="text-xs text-muted">{roleLabel[i.role]}</span></span><button type="button" onClick={() => setDelInv(i)} aria-label={tr(`إزالة ${i.email}`, `Remove ${i.email}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button></li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {(tab === "store" || tab === "payment" || tab === "policies") && <SaveBar dirty={dirty} busy={busy} onSave={saveStore} onDiscard={() => { setStore(saved); setErrs({}); }} tr={tr} />}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field label={tr("الاسم بالعربي", "Arabic name")} required error={errs.pname} htmlFor="pm-ar"><TextInput id="pm-ar" value={pay.name.ar} onChange={(v) => setPay({ ...pay, name: { ...pay.name, ar: v } })} placeholder={pay.kind === "wallet" ? "فودافون كاش" : ""} dir="rtl" /></Field>
+              <Field label={tr("الاسم بالإنجليزي", "English name")} required htmlFor="pm-en"><TextInput id="pm-en" value={pay.name.en} onChange={(v) => setPay({ ...pay, name: { ...pay.name, en: v } })} placeholder={pay.kind === "wallet" ? "Vodafone Cash" : ""} ltr /></Field>
+              {pay.kind !== "cod" && (
+                <>
+                  <Field label={pay.kind === "instapay" ? tr("عنوان InstaPay أو الرقم", "InstaPay address or number") : tr("رقم المحفظة", "Wallet number")} required error={errs.account} htmlFor="pm-acc"><TextInput id="pm-acc" value={pay.account} onChange={(v) => setPay({ ...pay, account: v })} error={errs.account} placeholder={pay.kind === "instapay" ? "name@instapay" : "01X XXXX XXXX"} ltr /></Field>
+                  <Field label={tr("اسم صاحب الحساب", "Account holder")} hint={tr("بيظهر للعميل عشان يتأكد قبل التحويل", "Shown so customers can check before transferring")} htmlFor="pm-holder"><TextInput id="pm-holder" value={pay.holder} onChange={(v) => setPay({ ...pay, holder: v })} /></Field>
+                </>
+              )}
+              <Field label={tr("وصف قصير بالعربي (اختياري)", "Short note in Arabic (optional)")} htmlFor="pm-nar"><TextInput id="pm-nar" value={pay.note.ar} onChange={(v) => setPay({ ...pay, note: { ...pay.note, ar: v } })} dir="rtl" /></Field>
+              <Field label={tr("وصف قصير بالإنجليزي (اختياري)", "Short note in English (optional)")} htmlFor="pm-nen"><TextInput id="pm-nen" value={pay.note.en} onChange={(v) => setPay({ ...pay, note: { ...pay.note, en: v } })} ltr /></Field>
+              <Field label={tr("أقصى قيمة للطلب (ج.م)", "Maximum order (EGP)")} error={errs.max} hint={tr("0 = من غير حد", "0 = no limit")} htmlFor="pm-max"><TextInput id="pm-max" type="number" min={0} value={pay.max} onChange={(v) => setPay({ ...pay, max: Number(v) || 0 })} ltr /></Field>
+            </div>
+            <div className="flex min-h-12 items-center justify-between rounded-xl bg-soft px-3"><span className="text-[15px] font-semibold">{tr("ظاهرة في الدفع", "Shown at checkout")}</span><Switch on={pay.on} onChange={(on) => setPay({ ...pay, on })} label={tr("ظاهرة في الدفع", "Shown at checkout")} /></div>
+          </>
+        )}
+      </Modal>
 
       <Modal open={!!zone} onClose={() => setZone(null)} busy={busy} title={zone?.id ? tr("تعديل منطقة توصيل", "Edit delivery area") : tr("منطقة توصيل جديدة", "New delivery area")} footer={<>
         <button type="button" onClick={() => setZone(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
@@ -224,23 +407,45 @@ export default function Settings() {
           </div>
         )}
       </Modal>
-      <Modal open={inviting} onClose={() => setInviting(false)} busy={busy} title={tr("دعوة عضو للفريق", "Invite a team member")} footer={<>
-        <button type="button" onClick={() => setInviting(false)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
-        <button type="button" onClick={invite} disabled={busy} className={btn.primary}>{busy ? tr("بنضيف…", "Adding…") : tr("إضافة للفريق", "Add to team")}</button>
+
+      <Modal open={!!member} onClose={() => setMember(null)} busy={busy} width={560} title={member?.user_id ? tr("تعديل عضو", "Edit member") : tr("إضافة عضو للفريق", "Add a team member")} footer={<>
+        <button type="button" onClick={() => setMember(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
+        <button type="button" onClick={submitMember} disabled={busy} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : member?.user_id ? tr("حفظ", "Save") : tr("إضافة العضو", "Add member")}</button>
       </>}>
-        <Field label={tr("الإيميل", "Email")} required error={errs.inv} htmlFor="inv-email"><TextInput id="inv-email" type="email" value={inv.email} onChange={(v) => { setInv({ ...inv, email: v }); setErrs({}); }} error={errs.inv} ltr /></Field>
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-2 text-sm font-semibold">{tr("الصلاحية", "Access")}</legend>
-          {(["orders", "content", "admin"] as const).map((r) => (
-            <label key={r} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-[1.5px] px-3 ${inv.role === r ? "border-ink" : "border-line"}`}>
-              <input type="radio" name="role" checked={inv.role === r} onChange={() => setInv({ ...inv, role: r })} className="size-5 accent-ink" />
-              <span className="flex flex-col"><b className="text-[15px]">{roleLabel[r]}</b><span className="text-xs text-muted">{r === "orders" ? tr("بيشوف الطلبات ويغيّر حالتها", "Sees orders and updates their status") : r === "content" ? tr("المنتجات والأقسام وواجهة المتجر", "Products, categories and storefront") : tr("كل حاجة ما عدا الفريق", "Everything except the team")}</span></span>
-            </label>
-          ))}
-        </fieldset>
+        {member && (
+          <>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field label={tr("الاسم", "Name")} required error={errs.mname} htmlFor="m-name"><TextInput id="m-name" value={member.name} onChange={(v) => setMember({ ...member, name: v })} error={errs.mname} autoComplete="off" /></Field>
+              <Field label={tr("اسم المستخدم", "Username")} required={!member.user_id} error={errs.username} hint={member.user_id ? tr("اسم المستخدم مش بيتغيّر", "The username can't be changed") : tr("بالإنجليزي، زي ahmed.orders", "In English, like ahmed.orders")} htmlFor="m-user"><TextInput id="m-user" value={member.username} onChange={(v) => setMember({ ...member, username: v.toLowerCase().replace(/\s/g, "") })} error={errs.username} disabled={!!member.user_id} autoComplete="off" ltr /></Field>
+              <Field label={member.user_id ? tr("باسورد جديد (اختياري)", "New password (optional)") : tr("الباسورد", "Password")} required={!member.user_id} error={errs.password} hint={tr("8 حروف على الأقل — ابعته للعضو بطريقة آمنة", "At least 8 characters — share it with the member securely")} span htmlFor="m-pw">
+                <span className="flex gap-2">
+                  <span className="relative min-w-0 flex-1">
+                    <TextInput id="m-pw" type={showPw ? "text" : "password"} value={member.password} onChange={(v) => setMember({ ...member, password: v })} error={errs.password} autoComplete="new-password" ltr />
+                    <button type="button" onClick={() => setShowPw(!showPw)} aria-label={showPw ? tr("إخفاء الباسورد", "Hide password") : tr("إظهار الباسورد", "Show password")} className="absolute end-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full hover:bg-soft">{showPw ? <EyeSlashIcon className="size-5" /> : <EyeIcon className="size-5" />}</button>
+                  </span>
+                  <button type="button" onClick={() => { setMember({ ...member, password: genPassword() }); setShowPw(true); }} className={`${btn.secondary} flex-none`}><LockClosedIcon className="size-[18px]" />{tr("توليد", "Generate")}</button>
+                </span>
+              </Field>
+            </div>
+            {member.role !== "owner" ? (
+              <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+                <legend className="mb-2 text-sm font-semibold">{tr("الصلاحية", "Role")}</legend>
+                {assignable.map((r) => (
+                  <label key={r} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-[1.5px] px-3 py-2 ${member.role === r ? "border-ink bg-soft" : "border-line"}`}>
+                    <input type="radio" name="role" checked={member.role === r} onChange={() => setMember({ ...member, role: r })} className="size-5 accent-ink" />
+                    <span className="flex flex-col"><b className="text-[15px]">{roleInfo[r][0]}</b><span className="text-xs text-muted">{roleInfo[r][1]}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : <p className="m-0 rounded-xl bg-soft p-3 text-sm">{tr("صلاحية المالك مش بتتغيّر.", "The owner's role can't be changed.")}</p>}
+            {!member.user_id && <p className="m-0 text-sm text-muted">{tr("العضو بيدخل من صفحة دخول الأدمن بكتابة اسم المستخدم بدل الإيميل.", "The member signs in on the admin sign-in page by typing the username instead of an email.")}</p>}
+          </>
+        )}
       </Modal>
+
       <Confirm open={!!delZone} onClose={() => setDelZone(null)} busy={busy} title={tr(`حذف ${delZone?.name_ar ?? ""}؟`, `Delete ${delZone?.name_en ?? ""}?`)} text={tr("العملاء مش هيقدروا يختاروا المحافظة دي في الدفع. لو مؤقتاً، الإيقاف أحسن.", "Customers won't be able to choose this governorate. If it's temporary, turning it off is better.")} confirmLabel={tr("حذف", "Delete")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={removeZone} />
-      <Confirm open={!!delInv} onClose={() => setDelInv(null)} busy={busy} title={tr("إزالة من الفريق؟", "Remove from team?")} text={tr(`دعوة ${delInv?.email ?? ""} هتتشال من الفريق.`, `The invite for ${delInv?.email ?? ""} will be removed.`)} confirmLabel={tr("إزالة", "Remove")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={removeInvite} />
+      <Confirm open={!!delPay} onClose={() => setDelPay(null)} busy={busy} title={tr(`حذف ${delPay?.name.ar ?? ""}؟`, `Delete ${delPay?.name.en ?? ""}?`)} text={tr("طريقة الدفع دي هتختفي من صفحة الدفع. الطلبات القديمة مش هتتأثر.", "This method disappears from checkout. Past orders aren't affected.")} confirmLabel={tr("حذف", "Delete")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={async () => { if (delPay && store && (await savePayments(store.payments.filter((m) => m.id !== delPay.id), tr("طريقة الدفع اتحذفت", "Payment method deleted")))) setDelPay(null); }} />
+      <Confirm open={!!delMember} onClose={() => setDelMember(null)} busy={busy} title={tr("إزالة من الفريق؟", "Remove from team?")} text={tr(`الدخول على لوحة التحكم هيتقفل لـ ${delMember?.name ?? delMember?.username ?? ""}.`, `${delMember?.name ?? delMember?.username ?? ""} will no longer be able to sign in to the admin.`)} confirmLabel={tr("إزالة", "Remove")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={removeMember} />
     </>
   );
 }

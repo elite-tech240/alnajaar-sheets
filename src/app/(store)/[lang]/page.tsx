@@ -4,6 +4,7 @@ import { getCategories, getProducts, getRatings, getReviews, getSetting, getZone
 import { imageUrl } from "@/lib/supabase";
 import { pick, type Category } from "@/lib/types";
 import type { HomeSectionKey } from "@/lib/settings";
+import { freeShipOver } from "@/lib/pricing";
 import { Hero } from "@/components/store/home/Hero";
 import { Bride, CategoryCircles, Compare, Craft, Perks, Reviews, Rooms } from "@/components/store/home/Sections";
 import { BestSellers, FaqList, Finder, Newsletter } from "@/components/store/home/Interactive";
@@ -19,7 +20,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const name = (c: Category) => pick(c, "name", lang);
   const tabs = [{ label: t("الكل", "All"), ids: null as string[] | null }, ...top.slice(0, 3).map((c) => ({ label: name(c), ids: withChildren(cats, c.id) }))];
   const types = top.slice(0, 3).map((c) => ({ label: name(c), slug: c.slug, ids: withChildren(cats, c.id) }));
-  const freeOver = offers.freeShipOver.on ? offers.freeShipOver.value : zones.reduce<number | null>((m, z) => (z.free_over === null ? m : m === null ? z.free_over : Math.min(m, z.free_over)), null);
+  const freeOver = freeShipOver(offers) ?? zones.reduce<number | null>((m, z) => (z.free_over === null ? m : m === null ? z.free_over : Math.min(m, z.free_over)), null);
   const featured = products.find((p) => p.is_featured) ?? products[0];
   const byCat = (i: number) => (top[i] ? `/${lang}/c/${top[i].slug}` : `/${lang}/shop`);
   const kids = cats.find((c) => /kid|أطفال/i.test(c.slug + c.name_ar));

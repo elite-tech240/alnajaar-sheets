@@ -5,9 +5,9 @@ import { ArrowPathIcon, MegaphoneIcon, PencilSquareIcon, PlusIcon, TrashIcon } f
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Coupon } from "@/lib/types";
-import { DEFAULT_OFFERS, withDefaults, type AutoOffers } from "@/lib/settings";
+import { DEFAULT_OFFERS, withDefaults, type AutoOffers, type OfferKind, type OfferRule } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { btn, Card, Chips, Confirm, Empty, Field, isMissingTable, Modal, PageHead, SaveBar, SetupNotice, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Chips, Confirm, Empty, Field, inputCls, isMissingTable, Modal, PageHead, SetupNotice, Skeleton, Switch, TextInput, uid, useToast } from "@/components/admin/ui";
 
 type Draft = { id?: string; code: string; kind: Coupon["kind"]; value: string; min_total: string; starts_at: string; ends_at: string; max_uses: string; is_active: boolean };
 
@@ -22,7 +22,10 @@ export default function Offers() {
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<Coupon | null>(null);
   const [offers, setOffers] = useState<AutoOffers>(DEFAULT_OFFERS);
-  const [saved, setSaved] = useState<AutoOffers>(DEFAULT_OFFERS);
+  const [, setSaved] = useState<AutoOffers>(DEFAULT_OFFERS);
+  const [rule, setRule] = useState<OfferRule | null>(null);
+  const [delRule, setDelRule] = useState<OfferRule | null>(null);
+  const [firstPct, setFirstPct] = useState("10");
 
   const load = useCallback(async () => {
     const sb = browserClient();
@@ -32,6 +35,7 @@ export default function Offers() {
     const o = withDefaults("offers", (s.data as { value?: unknown } | null)?.value);
     setOffers(o);
     setSaved(o);
+    setFirstPct(String(o.firstOrder.percent));
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load
   useEffect(() => { void load(); }, [load]);
@@ -82,19 +86,53 @@ export default function Offers() {
     void load();
   }
 
-  async function saveOffers() {
+  async function persist(next: AutoOffers, msg: string) {
     setBusy(true);
-    const { error } = await browserClient().from("store_settings").upsert({ key: "offers", value: offers, updated_at: new Date().toISOString() });
+    const { error } = await browserClient().from("store_settings").upsert({ key: "offers", value: next, updated_at: new Date().toISOString() });
     setBusy(false);
-    if (error) return toast(isMissingTable(error) ? tr("العروض التلقائية محتاجة تحديث قاعدة البيانات الأول.", "Automatic offers need the database update first.") : tr("مقدرناش نحفظ.", "Couldn't save."), "err");
-    setSaved(offers);
-    toast(tr("العروض اتحفظت واتنشرت في المتجر", "Offers saved and live in the store"));
+    if (error) { toast(isMissingTable(error) ? tr("العروض التلقائية محتاجة تحديث قاعدة البيانات الأول.", "Automatic offers need the database update first.") : tr("مقدرناش نحفظ.", "Couldn't save."), "err"); return false; }
+    setOffers(next);
+    setSaved(next);
+    toast(msg);
+    return true;
   }
+
+  function openRule(r?: OfferRule) {
+    setErrs({});
+    setRule(r ? { ...r } : { id: uid(), on: true, kind: "qty", name: { ar: "", en: "" }, percent: 10, min: 3, starts: "", ends: "" });
+  }
+
+  async function saveRule() {
+    if (!rule) return;
+    const e: Record<string, string> = {};
+    if (!rule.name.ar.trim()) e.rar = tr("الاسم بالعربي مطلوب", "Arabic name is required");
+    if (!rule.name.en.trim()) e.ren = tr("الاسم بالإنجليزي مطلوب", "English name is required");
+    if (rule.kind !== "free_ship" && !(rule.percent >= 1 && rule.percent <= 90)) e.percent = tr("النسبة من 1 لـ 90٪", "Between 1% and 90%");
+    if (rule.kind === "qty" && !(rule.min >= 2)) e.min = tr("من قطعتين على الأقل", "At least 2 pieces");
+    if ((rule.kind === "amount" || rule.kind === "free_ship") && !(rule.min >= 0)) e.min = tr("مبلغ صحيح", "A valid amount");
+    if (rule.starts && rule.ends && rule.ends < rule.starts) e.ends = tr("تاريخ النهاية قبل البداية", "End date is before the start");
+    setErrs(e);
+    if (Object.keys(e).length) return;
+    const clean = { ...rule, name: { ar: rule.name.ar.trim(), en: rule.name.en.trim() }, percent: rule.kind === "free_ship" ? 0 : rule.percent, min: rule.kind === "sitewide" ? 0 : rule.min };
+    const exists = offers.rules.some((r) => r.id === clean.id);
+    const ok = await persist({ ...offers, rules: exists ? offers.rules.map((r) => (r.id === clean.id ? clean : r)) : [...offers.rules, clean] }, exists ? tr("العرض اتحفظ", "Offer saved") : tr("العرض اتضاف وشغّال في المتجر", "Offer added and live in the store"));
+    if (ok) setRule(null);
+  }
+
+  const kindLabel: Record<OfferKind, [string, string]> = {
+    qty: [tr("خصم على الكمية", "Quantity discount"), tr("لما العميل يشتري عدد قطع معيّن أو أكتر", "When the customer buys a set number of pieces or more")],
+    amount: [tr("خصم على قيمة الطلب", "Order value discount"), tr("لما الطلب يعدّي مبلغ معيّن", "When the order goes over an amount")],
+    free_ship: [tr("توصيل مجاني", "Free delivery"), tr("للطلبات فوق مبلغ معيّن", "For orders over an amount")],
+    sitewide: [tr("خصم على كل المتجر", "Store-wide discount"), tr("على كل الطلبات من غير شروط", "On every order, no conditions")],
+  };
+  const condition = (r: OfferRule) =>
+    r.kind === "qty" ? tr(`${r.min} قطع أو أكتر`, `${r.min}+ pieces`) : r.kind === "amount" || r.kind === "free_ship" ? tr(`طلب فوق ${formatPrice(r.min, lang)}`, `Orders over ${formatPrice(r.min, lang)}`) : tr("كل الطلبات", "Every order");
+  const today = new Date().toISOString().slice(0, 10);
+  const ruleState = (r: OfferRule) => (!r.on ? ["bg-soft text-muted", tr("متوقف", "Off")] : r.ends && today > r.ends ? ["bg-[#F8E3DD] text-[#8E3420]", tr("انتهى", "Ended")] : r.starts && today < r.starts ? ["bg-[#E4ECFA] text-[#20408F]", tr("مجدول", "Scheduled")] : ["bg-ok-bg text-ok", tr("شغّال", "Live")]);
 
   const discount = (c: Coupon) => (c.kind === "percent" ? `${c.value}٪` : c.kind === "fixed" ? formatPrice(Number(c.value), lang) : tr("توصيل مجاني", "Free delivery"));
   const validity = (c: Coupon) => (c.starts_at || c.ends_at ? `${c.starts_at ?? "…"} → ${c.ends_at ?? "…"}` : tr("مفتوح", "Open-ended"));
   const d = draft;
-  const dirty = JSON.stringify(offers) !== JSON.stringify(saved);
 
   return (
     <>
@@ -129,28 +167,78 @@ export default function Offers() {
           )}
         </Card>
       ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("توصيل مجاني", "Free delivery")}</h2><p className="m-0 text-sm text-muted">{tr("لكل الطلبات فوق مبلغ معيّن", "For every order above an amount")}</p></div><Switch on={offers.freeShipOver.on} onChange={(on) => setOffers({ ...offers, freeShipOver: { ...offers.freeShipOver, on } })} label={tr("توصيل مجاني", "Free delivery")} /></div>
-              <Field label={tr("للطلبات فوق (ج.م)", "For orders over (EGP)")} htmlFor="o-fs"><TextInput id="o-fs" type="number" min={0} value={offers.freeShipOver.value} disabled={!offers.freeShipOver.on} onChange={(v) => setOffers({ ...offers, freeShipOver: { ...offers.freeShipOver, value: Number(v) || 0 } })} ltr /></Field>
-            </Card>
-            <Card className="flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("خصم أول طلب", "First-order discount")}</h2><p className="m-0 text-sm text-muted">{tr("بيظهر في خانة الاشتراك في الرئيسية", "Shown in the home sign-up box")}</p></div><Switch on={offers.firstOrder.on} onChange={(on) => setOffers({ ...offers, firstOrder: { ...offers.firstOrder, on } })} label={tr("خصم أول طلب", "First-order discount")} /></div>
-              <Field label={tr("نسبة الخصم ٪", "Discount %")} htmlFor="o-fo"><TextInput id="o-fo" type="number" min={1} max={50} value={offers.firstOrder.percent} disabled={!offers.firstOrder.on} onChange={(v) => setOffers({ ...offers, firstOrder: { ...offers.firstOrder, percent: Math.min(50, Number(v) || 0) } })} ltr /></Field>
-            </Card>
-            <Card className="flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("خصم الكمية", "Quantity discount")}</h2><p className="m-0 text-sm text-muted">{tr("بيتحسب لوحده في السلة", "Applied automatically in the cart")}</p></div><Switch on={offers.bundle.on} onChange={(on) => setOffers({ ...offers, bundle: { ...offers.bundle, on } })} label={tr("خصم الكمية", "Quantity discount")} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={tr("من كام قطعة", "From pieces")} htmlFor="o-bm"><TextInput id="o-bm" type="number" min={2} value={offers.bundle.min} disabled={!offers.bundle.on} onChange={(v) => setOffers({ ...offers, bundle: { ...offers.bundle, min: Math.max(2, Number(v) || 2) } })} ltr /></Field>
-                <Field label={tr("الخصم ٪", "Discount %")} htmlFor="o-bp"><TextInput id="o-bp" type="number" min={1} max={50} value={offers.bundle.percent} disabled={!offers.bundle.on} onChange={(v) => setOffers({ ...offers, bundle: { ...offers.bundle, percent: Math.min(50, Number(v) || 0) } })} ltr /></Field>
-              </div>
-            </Card>
-          </div>
-          <p className="m-0 mt-4 text-sm text-muted">{tr("لو العميل عنده كوبون وخصم كمية، بياخد الأكبر فيهم بس.", "If a customer has both a coupon and a quantity discount, only the bigger one applies.")}</p>
-          <SaveBar dirty={dirty} busy={busy} onSave={saveOffers} onDiscard={() => setOffers(saved)} tr={tr} />
-        </>
+        <div className="flex flex-col gap-4">
+          <Card className="!p-0 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+              <div><h2 className="m-0 text-lg font-bold">{tr("العروض التلقائية", "Automatic offers")}</h2><p className="m-0 text-sm text-muted">{tr("بتتطبّق لوحدها في السلة من غير كود. لو أكتر من خصم ينفع، بيتطبّق الأكبر.", "Applied automatically in the cart, no code needed. If several discounts apply, the biggest one is used.")}</p></div>
+              <button type="button" onClick={() => openRule()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("عرض جديد", "New offer")}</button>
+            </div>
+            {offers.rules.length === 0 ? (
+              <Empty icon={<MegaphoneIcon className="size-7" />} title={tr("مفيش عروض تلقائية", "No automatic offers")} text={tr("زي «خصم 10٪ على 3 قطع» أو «توصيل مجاني فوق 1500 ج.م».", "Like “10% off 3 pieces” or “Free delivery over 1,500 EGP”.")} />
+            ) : (
+              <table className="w-full border-collapse text-[15px]">
+                <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("العرض", "Offer"), tr("الشرط", "Condition"), tr("الخصم", "Discount"), tr("المدة", "Dates"), tr("الحالة", "Status"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
+                <tbody>
+                  {offers.rules.map((r) => {
+                    const [tone, label] = ruleState(r);
+                    return (
+                      <tr key={r.id} className="grid grid-cols-[1fr_auto] gap-1 border-t border-line px-4 py-3 md:table-row md:p-0">
+                        <td className="md:px-4 md:py-3"><span className="flex flex-col"><b>{r.name[lang]}</b><span className="text-xs text-muted">{kindLabel[r.kind][0]}</span></span></td>
+                        <td className="text-sm md:px-4 md:py-3 md:text-[15px]">{condition(r)}</td>
+                        <td className="font-bold md:px-4 md:py-3">{r.kind === "free_ship" ? tr("توصيل مجاني", "Free delivery") : `${r.percent}٪`}</td>
+                        <td className="text-sm text-muted md:px-4 md:py-3" dir="ltr">{r.starts || r.ends ? `${r.starts || "…"} → ${r.ends || "…"}` : tr("مفتوح", "Open-ended")}</td>
+                        <td className="md:px-4 md:py-3"><span className="flex items-center gap-2"><Switch on={r.on} disabled={busy} onChange={(on) => persist({ ...offers, rules: offers.rules.map((x) => (x.id === r.id ? { ...x, on } : x)) }, on ? tr("العرض اشتغل", "Offer turned on") : tr("العرض اتوقف", "Offer turned off"))} label={tr(`تشغيل ${r.name.ar}`, `Turn on ${r.name.en}`)} /><Badge className={tone}>{label}</Badge></span></td>
+                        <td className="md:px-4 md:py-3"><span className="flex justify-end gap-1">
+                          <button type="button" onClick={() => openRule(r)} aria-label={tr(`تعديل ${r.name.ar}`, `Edit ${r.name.en}`)} className={btn.icon}><PencilSquareIcon className="size-5" /></button>
+                          <button type="button" onClick={() => setDelRule(r)} aria-label={tr(`حذف ${r.name.ar}`, `Delete ${r.name.en}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button>
+                        </span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </Card>
+          <Card className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-col"><h2 className="m-0 text-lg font-bold">{tr("خصم أول طلب", "First-order discount")}</h2><p className="m-0 text-sm text-muted">{tr("بيظهر في خانة الاشتراك في الصفحة الرئيسية", "Shown in the home page sign-up box")}</p></div>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-semibold">{tr("النسبة ٪", "Percent %")}<input type="number" min={1} max={50} value={firstPct} onChange={(e) => setFirstPct(e.target.value)} onBlur={() => { const v = Math.min(50, Math.max(1, Number(firstPct) || 10)); setFirstPct(String(v)); if (v !== offers.firstOrder.percent) void persist({ ...offers, firstOrder: { ...offers.firstOrder, percent: v } }, tr("اتحفظت النسبة", "Percentage saved")); }} dir="ltr" className={`${inputCls} w-20 text-center`} /></label>
+              <Switch on={offers.firstOrder.on} disabled={busy} onChange={(on) => persist({ ...offers, firstOrder: { ...offers.firstOrder, on } }, on ? tr("خانة الاشتراك ظاهرة", "Sign-up box shown") : tr("خانة الاشتراك اتخفت", "Sign-up box hidden"))} label={tr("خصم أول طلب", "First-order discount")} />
+            </div>
+          </Card>
+        </div>
       )}
+
+      <Modal open={!!rule} onClose={() => setRule(null)} busy={busy} width={600} title={rule && offers.rules.some((r) => r.id === rule.id) ? tr("تعديل عرض تلقائي", "Edit automatic offer") : tr("عرض تلقائي جديد", "New automatic offer")} footer={<>
+        <button type="button" onClick={() => setRule(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
+        <button type="button" onClick={saveRule} disabled={busy} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : tr("حفظ العرض", "Save offer")}</button>
+      </>}>
+        {rule && (
+          <>
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-2 text-sm font-semibold">{tr("نوع العرض", "Offer type")}</legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(Object.keys(kindLabel) as OfferKind[]).map((k) => (
+                  <button key={k} type="button" aria-pressed={rule.kind === k} onClick={() => setRule({ ...rule, kind: k, min: k === "qty" ? 3 : k === "sitewide" ? 0 : rule.kind === "qty" ? 1500 : rule.min })} className={`flex flex-col items-start gap-0.5 rounded-xl border-[1.5px] p-3 text-start ${rule.kind === k ? "border-ink bg-soft" : "border-line"}`}>
+                    <b className="text-[15px]">{kindLabel[k][0]}</b><span className="text-xs text-muted">{kindLabel[k][1]}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field label={tr("الاسم بالعربي", "Arabic name")} required error={errs.rar} hint={tr("بيظهر للعميل في السلة", "Shown to customers in the cart")} htmlFor="r-ar"><TextInput id="r-ar" value={rule.name.ar} onChange={(v) => setRule({ ...rule, name: { ...rule.name, ar: v } })} error={errs.rar} placeholder="مثلاً: خصم 10٪ على 3 قطع" dir="rtl" /></Field>
+              <Field label={tr("الاسم بالإنجليزي", "English name")} required error={errs.ren} htmlFor="r-en"><TextInput id="r-en" value={rule.name.en} onChange={(v) => setRule({ ...rule, name: { ...rule.name, en: v } })} error={errs.ren} placeholder="e.g. 10% off 3 pieces" ltr /></Field>
+              {rule.kind !== "free_ship" && <Field label={tr("نسبة الخصم ٪", "Discount %")} required error={errs.percent} htmlFor="r-pct"><TextInput id="r-pct" type="number" min={1} max={90} value={rule.percent} onChange={(v) => setRule({ ...rule, percent: Number(v) })} error={errs.percent} ltr /></Field>}
+              {rule.kind === "qty" && <Field label={tr("من كام قطعة", "From how many pieces")} required error={errs.min} htmlFor="r-min"><TextInput id="r-min" type="number" min={2} value={rule.min} onChange={(v) => setRule({ ...rule, min: Number(v) })} error={errs.min} ltr /></Field>}
+              {(rule.kind === "amount" || rule.kind === "free_ship") && <Field label={tr("للطلبات فوق (ج.م)", "For orders over (EGP)")} required error={errs.min} htmlFor="r-min"><TextInput id="r-min" type="number" min={0} value={rule.min} onChange={(v) => setRule({ ...rule, min: Number(v) })} error={errs.min} ltr /></Field>}
+              <Field label={tr("يبدأ من (اختياري)", "Starts (optional)")} htmlFor="r-s"><TextInput id="r-s" type="date" value={rule.starts} onChange={(v) => setRule({ ...rule, starts: v })} ltr /></Field>
+              <Field label={tr("ينتهي في (اختياري)", "Ends (optional)")} error={errs.ends} htmlFor="r-e"><TextInput id="r-e" type="date" value={rule.ends} onChange={(v) => setRule({ ...rule, ends: v })} error={errs.ends} ltr /></Field>
+            </div>
+            <div className="flex min-h-12 items-center justify-between rounded-xl bg-soft px-3"><span className="text-[15px] font-semibold">{tr("العرض شغّال", "Offer active")}</span><Switch on={rule.on} onChange={(on) => setRule({ ...rule, on })} label={tr("العرض شغّال", "Offer active")} /></div>
+          </>
+        )}
+      </Modal>
+      <Confirm open={!!delRule} onClose={() => setDelRule(null)} busy={busy} title={tr("حذف العرض؟", "Delete offer?")} text={tr(`«${delRule?.name.ar ?? ""}» هيبطل يتطبّق في السلة على طول. الطلبات القديمة مش هتتأثر.`, `“${delRule?.name.en ?? ""}” stops applying in the cart right away. Past orders aren't affected.`)} confirmLabel={tr("حذف العرض", "Delete offer")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={async () => { if (delRule && (await persist({ ...offers, rules: offers.rules.filter((r) => r.id !== delRule.id) }, tr("العرض اتحذف", "Offer deleted")))) setDelRule(null); }} />
 
       <Modal open={!!d} onClose={() => setDraft(null)} busy={busy} title={d?.id ? tr("تعديل كوبون", "Edit coupon") : tr("كوبون جديد", "New coupon")} footer={<>
         <button type="button" onClick={() => setDraft(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>

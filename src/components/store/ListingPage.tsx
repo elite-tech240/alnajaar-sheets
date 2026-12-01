@@ -3,6 +3,7 @@ import type { Category, Lang, Product } from "@/lib/types";
 import { pick } from "@/lib/types";
 import { getRatings, getSetting, withChildren } from "@/lib/data";
 import { Listing } from "./Listing";
+import { qtyRule } from "@/lib/pricing";
 
 export async function ListingPage({ lang, title, sub, products, cats, parent }: { lang: Lang; title: string; sub: string; products: Product[]; cats: Category[]; parent: Category | null }) {
   const [ratings, offers] = await Promise.all([getRatings(), getSetting("offers")]);
@@ -16,7 +17,7 @@ export async function ListingPage({ lang, title, sub, products, cats, parent }: 
   } else if (parent) crumbs.push({ href: `/${lang}/shop`, label: lang === "ar" ? "كل المنتجات" : "All products" });
   return (
     <Suspense>
-      <Listing lang={lang} products={products} types={types} ratings={ratings} title={title} sub={sub} crumbs={crumbs} bundle={offers.bundle.on ? { percent: offers.bundle.percent, min: offers.bundle.min } : null} />
+      <Listing lang={lang} products={products} types={types} ratings={ratings} title={title} sub={sub} crumbs={crumbs} bundle={(() => { const r = qtyRule(offers); return r ? { percent: r.percent, min: r.min } : null; })()} />
     </Suspense>
   );
 }

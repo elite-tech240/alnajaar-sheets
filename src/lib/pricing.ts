@@ -1,22 +1,38 @@
-import type { AutoOffers } from "./settings";
+import { activeRules, type AutoOffers, type OfferRule } from "./settings";
 import type { Zone } from "./types";
 
 export type CouponResult = { ok: true; code: string; kind: "percent" | "fixed" | "free_ship"; value: number; discount: number } | { ok: false; reason: string; min_total?: number };
 
-/** Order totals shown to the customer. The server recomputes on placing the order. */
+/** Order totals shown to the customer. The database works them out again when the order is placed. */
 export function totals(opts: { subtotal: number; count: number; offers: AutoOffers; coupon: CouponResult | null; zone?: Zone | null }) {
   const { subtotal, count, offers, coupon, zone } = opts;
-  const bundle = offers.bundle.on && count >= offers.bundle.min ? Math.round((subtotal * offers.bundle.percent) / 100) : 0;
-  let couponOff = 0;
-  if (coupon?.ok) {
-    couponOff = coupon.kind === "percent" ? Math.round((subtotal * Math.min(coupon.value, 100)) / 100) : coupon.kind === "fixed" ? Math.min(coupon.value, subtotal) : 0;
+  let best = 0;
+  let rule: OfferRule | null = null;
+  let freeByRule = false;
+  for (const r of activeRules(offers)) {
+    if (r.kind === "free_ship") { if (subtotal >= r.min) freeByRule = true; continue; }
+    const applies = r.kind === "sitewide" || (r.kind === "qty" && count >= r.min) || (r.kind === "amount" && subtotal >= r.min);
+    const off = applies ? Math.round((subtotal * Math.min(r.percent, 90)) / 100) : 0;
+    if (off > best) { best = off; rule = r; }
   }
-  // the bigger of the automatic bundle discount and the coupon applies, not both
-  const discount = Math.max(bundle, couponOff);
-  const discountLabel = discount === 0 ? null : couponOff >= bundle ? "coupon" : "bundle";
-  const freeByOffer = offers.freeShipOver.on && subtotal >= offers.freeShipOver.value;
+  const couponOff = coupon?.ok ? (coupon.kind === "percent" ? Math.round((subtotal * Math.min(coupon.value, 100)) / 100) : coupon.kind === "fixed" ? Math.min(coupon.value, subtotal) : 0) : 0;
+  // the bigger of the automatic discount and the coupon applies, not both
+  const discount = Math.max(best, couponOff);
+  const discountRule = discount > 0 && best > couponOff ? rule : null;
   const freeByZone = !!zone && zone.free_over !== null && subtotal >= Number(zone.free_over);
   const freeByCoupon = coupon?.ok && coupon.kind === "free_ship";
-  const shipping = zone ? (freeByOffer || freeByZone || freeByCoupon ? 0 : Number(zone.fee)) : null;
-  return { bundle, couponOff, discount, discountLabel, shipping, total: subtotal - discount + (shipping ?? 0) };
+  const free = freeByRule || freeByZone || !!freeByCoupon;
+  const shipping = zone ? (free ? 0 : Number(zone.fee)) : null;
+  return { discount, discountRule, couponOff, freeByRule, shipping, total: subtotal - discount + (shipping ?? 0) };
+}
+
+/** The free-delivery threshold to show (smallest active rule), or null. */
+export function freeShipOver(offers: AutoOffers) {
+  const v = activeRules(offers).filter((r) => r.kind === "free_ship").map((r) => r.min);
+  return v.length ? Math.min(...v) : null;
+}
+
+/** The quantity rule shown on listing pages, if any. */
+export function qtyRule(offers: AutoOffers) {
+  return activeRules(offers).filter((r) => r.kind === "qty").sort((a, b) => b.percent - a.percent)[0] ?? null;
 }

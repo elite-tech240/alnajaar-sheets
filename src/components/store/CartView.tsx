@@ -10,7 +10,7 @@ import type { Lang, Product, Variant } from "@/lib/types";
 import type { AutoOffers } from "@/lib/settings";
 import { formatPrice } from "@/lib/i18n";
 import { browserClient } from "@/lib/supabase";
-import { totals, type CouponResult } from "@/lib/pricing";
+import { freeShipOver, totals, type CouponResult } from "@/lib/pricing";
 import { useCart, type CartLine } from "../cart";
 import { useToast, useWishlist } from "./providers";
 import { ProductCard, colorsOf, lineFrom, type Rating } from "./ProductCard";
@@ -146,7 +146,7 @@ export function CartView({ lang, products, offers, ratings }: { lang: Lang; prod
   const bySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
   const coupon = useCoupon(lang, cart.subtotal);
   const sum = totals({ subtotal: cart.subtotal, count: cart.count, offers, coupon: coupon.result });
-  const free = offers.freeShipOver.on ? offers.freeShipOver.value : null;
+  const free = freeShipOver(offers);
   const left = free ? Math.max(0, free - cart.subtotal) : 0;
   const inCart = new Set(cart.lines.map((l) => l.productSlug));
   const cross = products.filter((p) => !inCart.has(p.slug) && (p.variants ?? []).some((v) => v.stock > 0)).slice(0, 4);
@@ -247,7 +247,7 @@ export function CartView({ lang, products, offers, ratings }: { lang: Lang; prod
             </label>
             <dl className="m-0 flex flex-col gap-2.5 border-t border-line pt-4 text-[15px]">
               <div className="flex justify-between"><dt>{t(`المجموع (${cart.count} قطع)`, `Subtotal (${cart.count} items)`)}</dt><dd className="m-0">{formatPrice(cart.subtotal, lang)}</dd></div>
-              {sum.discount > 0 && <div className="flex justify-between text-ok"><dt>{sum.discountLabel === "bundle" ? t(`خصم ${offers.bundle.percent}٪ على ${offers.bundle.min} قطع`, `${offers.bundle.percent}% off ${offers.bundle.min}+ items`) : t("الخصم", "Discount")}</dt><dd className="m-0">−{formatPrice(sum.discount, lang)}</dd></div>}
+              {sum.discount > 0 && <div className="flex justify-between text-ok"><dt>{sum.discountRule ? sum.discountRule.name[lang] : t("الخصم", "Discount")}</dt><dd className="m-0">−{formatPrice(sum.discount, lang)}</dd></div>}
               <div className="flex justify-between text-muted"><dt>{t("التوصيل", "Delivery")}</dt><dd className="m-0">{free && left === 0 ? <span className="font-semibold text-ok">{t("مجاني", "Free")}</span> : t("بيتحسب في الخطوة الجاية", "Calculated at the next step")}</dd></div>
               <div className="flex justify-between border-t border-line pt-3 text-lg font-bold"><dt>{t("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(sum.total, lang)}</dd></div>
             </dl>

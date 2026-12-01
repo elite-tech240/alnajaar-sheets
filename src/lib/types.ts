@@ -65,6 +65,8 @@ export type PaymentStatus = "pending" | "paid" | "refunded";
 
 export type OrderItem = {
   id: string;
+  product_id?: string | null;
+  variant_id?: string | null;
   name_ar: string;
   name_en: string;
   variant_label: string;
@@ -107,6 +109,9 @@ export type Review = {
   status: "pending" | "published" | "hidden";
   pinned: boolean;
   reply: string | null;
+  source?: "site" | "facebook" | "instagram" | "tiktok" | "whatsapp";
+  handle?: string | null;
+  source_url?: string | null;
   created_at: string;
   products?: { name_ar: string; name_en: string; slug: string; images: string[] } | null;
 };

@@ -7,6 +7,7 @@ import type { Lang, Review } from "@/lib/types";
 import { imageUrl } from "@/lib/supabase";
 import { EYEBROW, H2, tr, WRAP } from "../kit";
 import { waLink } from "../Footer";
+import { ReviewCard } from "../../ReviewCard";
 
 export function CategoryCircles({ lang, cats }: { lang: Lang; cats: { slug: string; name: string; img: string | null }[] }) {
   const t = tr(lang);
@@ -178,23 +179,12 @@ export function Reviews({ lang, reviews }: { lang: Lang; reviews: Review[] }) {
         <h2 id="rev-h" className={H2}>{t("عملاؤنا بيقولوا إيه", "What our customers say")}</h2>
         <span className="text-sm text-muted"><b className="text-lg text-text">{avg.toFixed(1)}</b> {t(`من 5 · ${reviews.length} تقييم حقيقي`, `out of 5 · ${reviews.length} verified reviews`)}</span>
       </div>
-      <ul className="no-scrollbar m-0 -mx-4 flex list-none snap-x gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:px-0">
-        {reviews.slice(0, 6).map((r) => {
-          const img = imageUrl(r.products?.images?.[0]);
-          return (
-            <li key={r.id} className="flex w-[82%] flex-none snap-start flex-col gap-3 rounded-2xl border border-line p-5 md:w-auto md:p-6">
-              <span className="text-gold" aria-label={t(`${r.rating} من 5`, `${r.rating} out of 5`)}>{"★".repeat(r.rating)}<span className="text-line-2">{"★".repeat(5 - r.rating)}</span></span>
-              <p className="m-0 line-clamp-4 text-base leading-relaxed">{r.body}</p>
-              <span className="mt-auto flex items-center gap-3">
-                {img && <span className="relative size-11 flex-none overflow-hidden rounded-lg"><Image src={img} alt="" fill sizes="44px" className="object-cover" /></span>}
-                <span className="flex min-w-0 flex-col">
-                  <b className="text-sm">{r.name}{r.city ? ` · ${r.city}` : ""}</b>
-                  {r.products && <span className="truncate text-xs text-muted">{t("المنتج: ", "Product: ")}{lang === "ar" ? r.products.name_ar : r.products.name_en}</span>}
-                </span>
-              </span>
-            </li>
-          );
-        })}
+      <ul className="no-scrollbar m-0 -mx-4 flex list-none snap-x items-stretch gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:px-0">
+        {reviews.slice(0, 6).map((r) => (
+          <li key={r.id} className="flex w-[82%] flex-none snap-start md:w-auto">
+            <ReviewCard lang={lang} className="w-full" r={{ ...r, product: r.products ? { name: lang === "ar" ? r.products.name_ar : r.products.name_en, img: imageUrl(r.products.images?.[0]) } : null }} />
+          </li>
+        ))}
       </ul>
     </section>
   );

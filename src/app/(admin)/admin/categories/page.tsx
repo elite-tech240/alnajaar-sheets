@@ -6,7 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, PencilSquareIcon, PhotoIcon, PlusIcon, TagI
 import { browserClient, imageUrl } from "@/lib/supabase";
 import type { Category } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
-import { btn, Card, Empty, Field, inputCls, Modal, PageHead, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
+import { Badge, btn, Card, Empty, Field, inputCls, Modal, PageHead, Skeleton, Switch, TextInput, useToast } from "@/components/admin/ui";
 
 type Draft = { id?: string; name_ar: string; name_en: string; slug: string; parent_id: string; image_url: string; is_active: boolean };
 
@@ -36,14 +36,14 @@ export default function Categories() {
   useEffect(() => { void load(); }, [load]);
 
   // main categories followed by their sub-categories
-  const ordered = (cats ?? []).filter((c) => !c.parent_id).flatMap((c) => [c, ...(cats ?? []).filter((s) => s.parent_id === c.id)]);
+  const mains = (cats ?? []).filter((c) => !c.parent_id).sort((a, b) => a.sort - b.sort);
   const orphans = (cats ?? []).filter((c) => c.parent_id && !(cats ?? []).some((p) => p.id === c.parent_id));
-  const rows = [...ordered, ...orphans];
+  const rows = cats ?? [];
   const name = (c: Category) => (lang === "ar" ? c.name_ar : c.name_en);
 
-  function open(c?: Category) {
+  function open(c?: Category, parent = "") {
     setErrs({});
-    setDraft(c ? { id: c.id, name_ar: c.name_ar, name_en: c.name_en, slug: c.slug, parent_id: c.parent_id ?? "", image_url: c.image_url ?? "", is_active: c.is_active } : { name_ar: "", name_en: "", slug: "", parent_id: "", image_url: "", is_active: true });
+    setDraft(c ? { id: c.id, name_ar: c.name_ar, name_en: c.name_en, slug: c.slug, parent_id: c.parent_id ?? "", image_url: c.image_url ?? "", is_active: c.is_active } : { name_ar: "", name_en: "", slug: "", parent_id: parent, image_url: "", is_active: true });
   }
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setDraft((d) => (d ? { ...d, [k]: v } : d)); if (errs[k]) setErrs((e) => ({ ...e, [k]: "" })); };
 
@@ -127,50 +127,65 @@ export default function Categories() {
   return (
     <>
       <PageHead title={tr("الأقسام", "Categories")} sub={tr("الأقسام دي هي اللي بتظهر في قائمة المتجر وفي الفلاتر. الترتيب هنا هو ترتيبها في القائمة.", "These appear in the store menu and filters, in this order.")} actions={<button type="button" onClick={() => open()} className={btn.primary}><PlusIcon className="size-[18px]" />{tr("قسم جديد", "New category")}</button>} />
-      <Card className="!p-0 overflow-hidden">
-        {!cats ? <div className="p-5"><Skeleton /></div> : rows.length === 0 ? (
-          <Empty icon={<TagIcon className="size-7" />} title={tr("لسه مفيش أقسام", "No categories yet")} action={<button type="button" onClick={() => open()} className={btn.primary}>{tr("قسم جديد", "New category")}</button>} />
-        ) : (
-          <table className="w-full border-collapse text-[15px]">
-            <thead className="hidden bg-soft text-sm text-muted md:table-header-group"><tr>{[tr("القسم", "Category"), tr("المنتجات", "Products"), tr("في القائمة", "In menu"), tr("الترتيب", "Order"), ""].map((h, i) => <th key={i} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr></thead>
-            <tbody>
-              {rows.map((c) => {
-                const sub = !!c.parent_id;
-                const sibs = (cats ?? []).filter((x) => (x.parent_id ?? null) === (c.parent_id ?? null)).sort((a, b) => a.sort - b.sort);
-                const i = sibs.findIndex((x) => x.id === c.id);
-                const img = imageUrl(c.image_url);
-                const subCount = (cats ?? []).filter((x) => x.parent_id === c.id).length;
-                return (
-                  <tr key={c.id} className="grid grid-cols-[1fr_auto] items-center gap-2 border-t border-line px-4 py-3 md:table-row md:p-0">
-                    <td className="md:px-4 md:py-3">
-                      <span className={`flex items-center gap-3 ${sub ? "ps-6 md:ps-8" : ""}`}>
-                        {sub ? <span aria-hidden="true" className="text-line-2">↳</span> : <span className="relative size-11 flex-none overflow-hidden rounded-lg bg-soft">{img && <Image src={img} alt="" fill sizes="44px" className="object-cover" unoptimized={img.startsWith("blob:")} />}</span>}
-                        <span className="flex min-w-0 flex-col"><b className="truncate">{name(c)}</b><span className="truncate text-xs text-muted" dir="ltr">{lang === "ar" ? c.name_en : c.name_ar}</span></span>
-                      </span>
-                    </td>
-                    <td className="text-sm md:px-4 md:py-3 md:text-[15px]">{tr(`${counts[c.id] ?? 0} منتج`, `${counts[c.id] ?? 0} products`)}{subCount ? <span className="text-xs text-muted"> · {tr(`${subCount} فرعي`, `${subCount} sub`)}</span> : null}</td>
-                    <td className="md:px-4 md:py-3"><Switch on={c.is_active} onChange={() => toggle(c)} label={tr(`إظهار ${c.name_ar} في القائمة`, `Show ${c.name_en} in the menu`)} /></td>
-                    <td className="md:px-4 md:py-3">
-                      <span className="flex gap-1">
-                        <button type="button" onClick={() => move(c, -1)} disabled={i <= 0} aria-label={tr(`تحريك ${c.name_ar} لفوق`, `Move ${c.name_en} up`)} className={btn.icon}><ArrowUpIcon className="size-[18px]" /></button>
-                        <button type="button" onClick={() => move(c, 1)} disabled={i >= sibs.length - 1} aria-label={tr(`تحريك ${c.name_ar} لتحت`, `Move ${c.name_en} down`)} className={btn.icon}><ArrowDownIcon className="size-[18px]" /></button>
-                      </span>
-                    </td>
-                    <td className="md:px-4 md:py-3">
-                      <span className="flex justify-end gap-1">
-                        <button type="button" onClick={() => open(c)} aria-label={tr(`تعديل ${c.name_ar}`, `Edit ${c.name_en}`)} className={btn.icon}><PencilSquareIcon className="size-5" /></button>
-                        <button type="button" onClick={() => { setMoveTo(""); setDel(c); }} aria-label={tr(`حذف ${c.name_ar}`, `Delete ${c.name_en}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button>
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      {!cats ? <Skeleton rows={4} /> : rows.length === 0 ? (
+        <Card><Empty icon={<TagIcon className="size-7" />} title={tr("لسه مفيش أقسام", "No categories yet")} action={<button type="button" onClick={() => open()} className={btn.primary}>{tr("قسم جديد", "New category")}</button>} /></Card>
+      ) : (
+        <ol className="m-0 flex list-none flex-col gap-4 p-0">
+          {[...mains, ...orphans].map((c, i, list) => {
+            const subs = (cats ?? []).filter((x) => x.parent_id === c.id).sort((a, b) => a.sort - b.sort);
+            const img = imageUrl(c.image_url);
+            const total = (counts[c.id] ?? 0) + subs.reduce((a, x) => a + (counts[x.id] ?? 0), 0);
+            return (
+              <li key={c.id}>
+                <Card className={`!p-0 overflow-hidden ${c.is_active ? "" : "opacity-70"}`}>
+                  <div className="flex flex-wrap items-center gap-4 p-4 md:p-5">
+                    <span className="relative size-16 flex-none overflow-hidden rounded-full bg-soft shadow-[0_0_0_1px_#E7E3DC]">{img && <Image src={img} alt="" fill sizes="64px" className="object-cover" unoptimized={img.startsWith("blob:")} />}</span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-2"><b className="text-lg">{name(c)}</b>{!c.is_active && <Badge className="bg-soft text-muted">{tr("مخفي من القائمة", "Hidden from menu")}</Badge>}</span>
+                      <span className="text-sm text-muted">{tr(`${total} منتج`, `${total} products`)} · {subs.length ? tr(`${subs.length} قسم فرعي`, `${subs.length} sub-categories`) : tr("من غير أقسام فرعية", "No sub-categories")}</span>
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Switch on={c.is_active} onChange={() => toggle(c)} label={tr(`إظهار ${c.name_ar} في القائمة`, `Show ${c.name_en} in the menu`)} />
+                      <button type="button" onClick={() => move(c, -1)} disabled={i === 0} aria-label={tr(`تحريك ${c.name_ar} لفوق`, `Move ${c.name_en} up`)} className={btn.icon}><ArrowUpIcon className="size-[18px]" /></button>
+                      <button type="button" onClick={() => move(c, 1)} disabled={i === list.length - 1} aria-label={tr(`تحريك ${c.name_ar} لتحت`, `Move ${c.name_en} down`)} className={btn.icon}><ArrowDownIcon className="size-[18px]" /></button>
+                      <button type="button" onClick={() => open(c)} aria-label={tr(`تعديل ${c.name_ar}`, `Edit ${c.name_en}`)} className={btn.icon}><PencilSquareIcon className="size-5" /></button>
+                      <button type="button" onClick={() => { setMoveTo(""); setDel(c); }} aria-label={tr(`حذف ${c.name_ar}`, `Delete ${c.name_en}`)} className={`${btn.icon} text-sale`}><TrashIcon className="size-5" /></button>
+                    </span>
+                  </div>
+                  <div className="border-t border-line bg-[#FBFAF8] px-4 py-3.5 md:px-5">
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-muted">{tr("الأقسام الفرعية", "Sub-categories")}</span>
+                      <button type="button" onClick={() => open(undefined, c.id)} className={btn.ghost}><PlusIcon className="size-4" />{tr("قسم فرعي", "Sub-category")}</button>
+                    </div>
+                    {subs.length ? (
+                      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+                        {subs.map((x, k) => (
+                          <li key={x.id} className={`flex items-center gap-2 rounded-xl border border-line bg-white py-1.5 ps-3 pe-1.5 ${x.is_active ? "" : "opacity-60"}`}>
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <b className="truncate text-[15px]">{name(x)}</b>
+                              <span className="text-xs text-muted">{tr(`${counts[x.id] ?? 0} منتج`, `${counts[x.id] ?? 0} products`)}{x.is_active ? "" : tr(" · مخفي", " · hidden")}</span>
+                            </span>
+                            <Switch on={x.is_active} onChange={() => toggle(x)} label={tr(`إظهار ${x.name_ar}`, `Show ${x.name_en}`)} />
+                            <span className="flex">
+                              <button type="button" onClick={() => move(x, -1)} disabled={k === 0} aria-label={tr(`تحريك ${x.name_ar} لفوق`, `Move ${x.name_en} up`)} className="flex size-9 items-center justify-center rounded-full hover:bg-soft disabled:opacity-30"><ArrowUpIcon className="size-4" /></button>
+                              <button type="button" onClick={() => open(x)} aria-label={tr(`تعديل ${x.name_ar}`, `Edit ${x.name_en}`)} className="flex size-9 items-center justify-center rounded-full hover:bg-soft"><PencilSquareIcon className="size-[18px]" /></button>
+                              <button type="button" onClick={() => { setMoveTo(""); setDel(x); }} aria-label={tr(`حذف ${x.name_ar}`, `Delete ${x.name_en}`)} className="flex size-9 items-center justify-center rounded-full text-sale hover:bg-soft"><TrashIcon className="size-[18px]" /></button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <button type="button" onClick={() => open(undefined, c.id)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-line-2 text-sm text-muted hover:border-ink hover:text-text"><PlusIcon className="size-4" />{tr(`إضافة قسم فرعي تحت ${c.name_ar}`, `Add a sub-category under ${c.name_en}`)}</button>
+                    )}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
-      <Modal open={!!d} onClose={() => setDraft(null)} busy={busy} title={d?.id ? tr("تعديل قسم", "Edit category") : tr("قسم جديد", "New category")} footer={<>
+      <Modal open={!!d} onClose={() => setDraft(null)} busy={busy} title={d?.id ? tr("تعديل قسم", "Edit category") : d?.parent_id ? tr("قسم فرعي جديد", "New sub-category") : tr("قسم جديد", "New category")} footer={<>
         <button type="button" onClick={() => setDraft(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
         <button type="button" onClick={save} disabled={busy || uploading} className={btn.primary}>{busy ? tr("بنحفظ…", "Saving…") : d?.id ? tr("حفظ", "Save") : tr("إضافة القسم", "Add category")}</button>
       </>}>

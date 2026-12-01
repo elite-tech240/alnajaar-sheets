@@ -14,22 +14,27 @@ export type Storefront = {
   faq: Faq[];
 };
 
+export type PaymentKind = "cod" | "instapay" | "wallet";
+export type PaymentMethod = { id: string; kind: PaymentKind; on: boolean; name: L2; account: string; holder: string; note: L2; max: number };
+
 export type StoreInfo = {
   name: L2;
   whatsapp: string;
   email: string;
   instagram: string;
   facebook: string;
-  codOn: boolean;
-  codMax: number;
+  tiktok: string;
+  payments: PaymentMethod[];
   returnDays: number;
   policies: { shipping: L2; returns: L2; privacy: L2 };
 };
 
+export type OfferKind = "free_ship" | "qty" | "amount" | "sitewide";
+export type OfferRule = { id: string; on: boolean; kind: OfferKind; name: L2; percent: number; min: number; starts: string; ends: string };
+
 export type AutoOffers = {
-  freeShipOver: { on: boolean; value: number };
+  rules: OfferRule[];
   firstOrder: { on: boolean; percent: number };
-  bundle: { on: boolean; percent: number; min: number };
 };
 
 export const SECTION_LABEL: Record<HomeSectionKey, L2> = {
@@ -87,8 +92,10 @@ export const DEFAULT_STORE: StoreInfo = {
   email: "",
   instagram: "",
   facebook: "",
-  codOn: true,
-  codMax: 10000,
+  tiktok: "",
+  payments: [
+    { id: "cod", kind: "cod", on: true, name: { ar: "الدفع عند الاستلام", en: "Cash on delivery" }, account: "", holder: "", note: { ar: "الفحص الأول وبعدين الدفع", en: "Check your order, then pay" }, max: 10000 },
+  ],
   returnDays: 14,
   policies: {
     shipping: { ar: "التوصيل خلال 24–48 ساعة في القاهرة والجيزة، و3–5 أيام لباقي المحافظات.", en: "Delivery within 24–48 hours in Cairo and Giza, 3–5 days elsewhere." },
@@ -98,17 +105,37 @@ export const DEFAULT_STORE: StoreInfo = {
 };
 
 export const DEFAULT_OFFERS: AutoOffers = {
-  freeShipOver: { on: true, value: 1500 },
+  rules: [
+    { id: "free-ship", on: true, kind: "free_ship", name: { ar: "توصيل مجاني", en: "Free delivery" }, percent: 0, min: 1500, starts: "", ends: "" },
+  ],
   firstOrder: { on: true, percent: 10 },
-  bundle: { on: false, percent: 5, min: 3 },
 };
+
+/** Rules that apply today (switched on and within their dates). */
+export function activeRules(o: AutoOffers, today = new Date().toISOString().slice(0, 10)) {
+  return o.rules.filter((r) => r.on && (!r.starts || today >= r.starts) && (!r.ends || today <= r.ends));
+}
 
 export const SETTINGS_DEFAULTS = { storefront: DEFAULT_STOREFRONT, store: DEFAULT_STORE, offers: DEFAULT_OFFERS } as const;
 export type SettingsKey = keyof typeof SETTINGS_DEFAULTS;
 
-/** Merge a stored value over its default so new fields always have a value. */
+/** Merge a stored value over its default so new fields always have a value; older saved shapes are converted. */
 export function withDefaults<K extends SettingsKey>(key: K, stored: unknown): (typeof SETTINGS_DEFAULTS)[K] {
   const base = SETTINGS_DEFAULTS[key];
   if (!stored || typeof stored !== "object") return base;
-  return { ...base, ...(stored as object) } as (typeof SETTINGS_DEFAULTS)[K];
+  const v = { ...base, ...(stored as object) } as Record<string, unknown>;
+  if (key === "offers" && !Array.isArray((stored as Record<string, unknown>).rules)) {
+    const old = stored as { freeShipOver?: { on: boolean; value: number }; bundle?: { on: boolean; percent: number; min: number } };
+    const rules: OfferRule[] = [];
+    if (old.freeShipOver) rules.push({ id: "free-ship", on: old.freeShipOver.on, kind: "free_ship", name: { ar: "توصيل مجاني", en: "Free delivery" }, percent: 0, min: old.freeShipOver.value, starts: "", ends: "" });
+    if (old.bundle) rules.push({ id: "bundle", on: old.bundle.on, kind: "qty", name: { ar: "خصم الكمية", en: "Quantity discount" }, percent: old.bundle.percent, min: old.bundle.min, starts: "", ends: "" });
+    v.rules = rules.length ? rules : DEFAULT_OFFERS.rules;
+    delete v.freeShipOver;
+    delete v.bundle;
+  }
+  if (key === "store" && !Array.isArray((stored as Record<string, unknown>).payments)) {
+    const old = stored as { codOn?: boolean; codMax?: number };
+    v.payments = [{ ...DEFAULT_STORE.payments[0], on: old.codOn ?? true, max: old.codMax ?? 10000 }];
+  }
+  return v as (typeof SETTINGS_DEFAULTS)[K];
 }

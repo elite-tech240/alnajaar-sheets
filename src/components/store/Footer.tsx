@@ -46,6 +46,7 @@ export function Footer({ lang, cats, store }: { lang: Lang; cats: { slug: string
             {wa && <a href={wa} target="_blank" rel="noreferrer" className={link}>{t("التواصل معانا", "Contact us")}</a>}
             {store.instagram && <a href={store.instagram} target="_blank" rel="noreferrer" className={link}>{t("إنستجرام", "Instagram")}</a>}
             {store.facebook && <a href={store.facebook} target="_blank" rel="noreferrer" className={link}>{t("فيسبوك", "Facebook")}</a>}
+            {store.tiktok && <a href={store.tiktok} target="_blank" rel="noreferrer" className={link}>{t("تيك توك", "TikTok")}</a>}
             <Link href={L("/help#privacy")} className={link}>{t("الخصوصية", "Privacy")}</Link>
           </div>
         </div>

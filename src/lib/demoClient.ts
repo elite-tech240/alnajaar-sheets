@@ -34,8 +34,8 @@ function seed() {
     const sub = Number(v.price ?? p.price) * qty;
     const ship = sub >= 1500 ? 0 : 60;
     const id = rid();
-    db.orders.push({ id, order_number: 1048 - i, customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, payment_method: "cod", status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
-    db.order_items.push({ id: rid(), order_id: id, variant_id: v.id, name_ar: p.name_ar, name_en: p.name_en, variant_label: `${v.size_ar} · ${v.color_ar}`, unit_price: Number(v.price ?? p.price), qty, line_total: sub });
+    db.orders.push({ id, order_number: 1048 - i, customer_name: names[i % names.length], phone: `010${String(12345670 + (i % 8)).padStart(8, "0")}`, email: null, governorate: govs[i % govs.length], zone_id: `z${(i % 4) + 1}`, lang: "ar", payment_method: i % 6 === 1 ? "instapay" : "cod", area: "مدينة نصر", address: "شارع عباس العقاد، عمارة 12، الدور 3", notes: i % 5 === 0 ? "الاتصال قبل الوصول" : null, status: statuses[i % statuses.length], payment_status: statuses[i % statuses.length] === "delivered" ? "paid" : "pending", gift_wrap: i % 4 === 0, subtotal: sub, shipping: ship, discount: 0, total: sub + ship, coupon_code: null, cancel_reason: statuses[i % statuses.length] === "cancelled" ? "العميل غيّر رأيه" : null, created_at: created });
+    db.order_items.push({ id: rid(), order_id: id, product_id: p.id, variant_id: v.id, name_ar: p.name_ar, name_en: p.name_en, variant_label: `${v.size_ar} · ${v.color_ar}`, unit_price: Number(v.price ?? p.price), qty, line_total: sub });
   }
   db.reviews = [
     { id: rid(), product_id: "p1", name: "منى", city: "القاهرة", rating: 5, body: "الطقم أحلى من الصور، والتطريز متين بعد كذا غسلة.", status: "published", pinned: true, reply: null, created_at: new Date(Date.now() - 86400_000 * 3).toISOString() },
@@ -166,8 +166,40 @@ function placeOrder(c: Row, items: { variant_id: string; qty: number }[], coupon
   return { data: { order_number: num }, error: null };
 }
 
+const team: Row[] = [{ user_id: "demo", role: "owner", username: null, name: "Nora", email: "owner@alnajaar.com", created_at: new Date(Date.now() - 86400_000 * 9).toISOString(), last_sign_in_at: new Date().toISOString() }];
+
 const rpcs: Record<string, (a: Row) => Res> = {
   is_admin: () => ({ data: true, error: null }),
+  my_role: () => ({ data: "owner", error: null }),
+  team_members: () => ({ data: team, error: null }),
+  admin_create_member: (a) => {
+    if (team.some((m) => m.username === a.p_username)) return { data: null, error: { message: "username_taken" } };
+    team.push({ user_id: rid(), role: a.p_role, username: a.p_username, name: a.p_name, email: `${a.p_username}@team.alnajaar.app`, created_at: new Date().toISOString(), last_sign_in_at: null });
+    return { data: "ok", error: null };
+  },
+  admin_update_member: (a) => { const m = team.find((x) => x.user_id === a.p_user); if (m) { m.role = m.role === "owner" ? "owner" : a.p_role; m.name = a.p_name; } return { data: null, error: null }; },
+  admin_delete_member: (a) => { const i = team.findIndex((x) => x.user_id === a.p_user); if (i > 0) team.splice(i, 1); return { data: null, error: null }; },
+  admin_update_order: (a) => {
+    seed();
+    const o = db.orders.find((x) => x.id === a.p_order);
+    if (!o) return { data: null, error: { message: "not_found" } };
+    const c = a.p_customer as Row;
+    db.order_items.filter((i) => i.order_id === o.id).forEach((i) => { const v = db.variants.find((x) => x.id === i.variant_id); if (v) v.stock = (v.stock as number) + (i.qty as number); });
+    db.order_items = db.order_items.filter((i) => i.order_id !== o.id);
+    let sub = 0;
+    for (const it of a.p_items as { variant_id: string; qty: number }[]) {
+      const v = db.variants.find((x) => x.id === it.variant_id); const p = v && db.products.find((x) => x.id === v.product_id);
+      if (!v || !p) return { data: null, error: { message: "product_unavailable" } };
+      if ((v.stock as number) < it.qty) return { data: null, error: { message: "out_of_stock" } };
+      v.stock = (v.stock as number) - it.qty;
+      const price = Number(v.price ?? p.price); sub += price * it.qty;
+      db.order_items.push({ id: rid(), order_id: o.id, product_id: p.id, variant_id: v.id, name_ar: p.name_ar, name_en: p.name_en, variant_label: `${v.size_en} · ${v.color_en}`, unit_price: price, qty: it.qty, line_total: price * it.qty });
+    }
+    const z = db.shipping_zones.find((x) => x.id === c.zone_id);
+    const ship = z ? (z.free_over !== null && sub >= (z.free_over as number) ? 0 : (z.fee as number)) : 0;
+    Object.assign(o, { customer_name: c.name, phone: c.phone, zone_id: c.zone_id, governorate: z?.name_ar ?? o.governorate, area: c.area, address: c.address, notes: c.notes || null, subtotal: sub, shipping: ship, total: sub - (o.discount as number) + ship, edited_at: new Date().toISOString(), confirmed_at: null });
+    return { data: { order_number: o.order_number }, error: null };
+  },
   check_coupon: (a) => {
     seed();
     const c = db.coupons.find((x) => x.code === String(a.p_code).trim().toUpperCase());

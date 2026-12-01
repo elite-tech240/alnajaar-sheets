@@ -15,12 +15,12 @@ export default function Login() {
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
-    const { error } = await browserClient().auth.signInWithPassword({
-      email: String(f.get("email")).trim(),
-      password: String(f.get("password")),
-    });
+    const id = String(f.get("email")).trim().toLowerCase();
+    // team members sign in with a username; it maps to their internal sign-in address
+    const email = id.includes("@") ? id : `${id}@team.alnajaar.app`;
+    const { error } = await browserClient().auth.signInWithPassword({ email, password: String(f.get("password")) });
     setBusy(false);
-    if (error) setError(tr("الإيميل أو الباسورد مش صح.", "Wrong email or password."));
+    if (error) setError(tr("اسم المستخدم أو الإيميل أو الباسورد مش صح.", "Wrong username, email or password."));
   }
 
   return (
@@ -29,8 +29,8 @@ export default function Login() {
         <Image src="/logo.jpg" alt="Alnajaar Sheets" width={96} height={96} className="self-center rounded-xl" priority />
         <h1 className="text-center text-2xl font-bold">{tr("دخول لوحة التحكم", "Admin sign in")}</h1>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          {tr("الإيميل", "Email")}
-          <input name="email" type="email" required autoComplete="email" dir="ltr" className="h-[46px] rounded-xl border-[1.5px] border-line-2 px-3.5 text-start text-base focus:border-ink focus:outline-none" />
+          {tr("اسم المستخدم أو الإيميل", "Username or email")}
+          <input name="email" type="text" required autoComplete="username" autoCapitalize="none" spellCheck={false} dir="ltr" className="h-[46px] rounded-xl border-[1.5px] border-line-2 px-3.5 text-start text-base focus:border-ink focus:outline-none" />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           {tr("الباسورد", "Password")}
@@ -38,7 +38,7 @@ export default function Login() {
         </label>
         {error && <p role="alert" className="rounded-lg bg-[#F8E3DD] p-3 text-sm text-[#8E3420]">{error}</p>}
         <button type="submit" disabled={busy} className="h-12 rounded-full bg-ink font-semibold text-white disabled:opacity-60">
-          {busy ? tr("بندخّلك…", "Signing in…") : tr("دخول", "Sign in")}
+          {busy ? tr("جاري الدخول…", "Signing in…") : tr("دخول", "Sign in")}
         </button>
       </form>
     </div>
