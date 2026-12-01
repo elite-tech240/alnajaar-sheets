@@ -112,10 +112,11 @@ export default function Settings() {
     if (!pay.name.ar.trim() || !pay.name.en.trim()) e.pname = tr("الاسم مطلوب باللغتين", "The name is required in both languages");
     if (pay.kind === "wallet" && !/^01[0125][0-9]{8}$/.test(pay.account.replace(/\s/g, ""))) e.account = tr("رقم المحفظة لازم يكون 11 رقم يبدأ بـ 01", "The wallet number must be 11 digits starting with 01");
     if (pay.kind === "instapay" && pay.account.trim().length < 4) e.account = tr("عنوان InstaPay أو الرقم مطلوب", "The InstaPay address or number is required");
+    if (pay.kind === "instapay" && pay.link && !/^https:\/\/(ipn\.eg|.*instapay)/i.test(pay.link.trim())) e.link = tr("الصقي لينك الدفع من تطبيق InstaPay (بيبدأ بـ https://ipn.eg)", "Paste the payment link from the InstaPay app (starts with https://ipn.eg)");
     if (pay.max < 0) e.max = tr("مبلغ صحيح", "A valid amount");
     setErrs(e);
     if (Object.keys(e).length) return;
-    const clean = { ...pay, account: pay.account.trim(), holder: pay.holder.trim() };
+    const clean = { ...pay, account: pay.account.trim(), holder: pay.holder.trim(), link: pay.kind === "instapay" ? (pay.link ?? "").trim() : "" };
     const exists = store.payments.some((m) => m.id === clean.id);
     const ok = await savePayments(exists ? store.payments.map((m) => (m.id === clean.id ? clean : m)) : [...store.payments, clean], exists ? tr("طريقة الدفع اتحفظت", "Payment method saved") : tr("طريقة الدفع اتضافت وظاهرة في الدفع", "Payment method added and shown at checkout"));
     if (ok) setPay(null);
@@ -381,6 +382,7 @@ export default function Settings() {
               {pay.kind !== "cod" && (
                 <>
                   <Field label={pay.kind === "instapay" ? tr("عنوان InstaPay أو الرقم", "InstaPay address or number") : tr("رقم المحفظة", "Wallet number")} required error={errs.account} htmlFor="pm-acc"><TextInput id="pm-acc" value={pay.account} onChange={(v) => setPay({ ...pay, account: v })} error={errs.account} placeholder={pay.kind === "instapay" ? "name@instapay" : "01X XXXX XXXX"} ltr /></Field>
+                  {pay.kind === "instapay" && <Field label={tr("لينك الدفع على InstaPay (اختياري)", "InstaPay payment link (optional)")} error={errs.link} hint={tr("من التطبيق: استلام فلوس ← لينك دفع. العميل بيضغط عليه فيفتح تطبيق InstaPay على طول.", "In the app: Receive money → Payment link. Customers tap it and the InstaPay app opens.")} span htmlFor="pm-link"><TextInput id="pm-link" type="url" value={pay.link ?? ""} onChange={(v) => setPay({ ...pay, link: v })} error={errs.link} placeholder="https://ipn.eg/S/…" ltr /></Field>}
                   <Field label={tr("اسم صاحب الحساب", "Account holder")} hint={tr("بيظهر للعميل عشان يتأكد قبل التحويل", "Shown so customers can check before transferring")} htmlFor="pm-holder"><TextInput id="pm-holder" value={pay.holder} onChange={(v) => setPay({ ...pay, holder: v })} /></Field>
                 </>
               )}

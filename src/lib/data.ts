@@ -6,6 +6,13 @@ import { DEMO_CATEGORIES, DEMO_PRODUCTS } from "./demo";
 
 const PRODUCT_FIELDS = "*, variants(*), categories(slug,name_ar,name_en)";
 const DEMO = process.env.DEMO_DATA === "1";
+const DEMO_REVIEWS = [
+  { id: "dr1", product_id: "p1", name: "منى", city: "القاهرة", rating: 5, body: "الطقم أحلى من الصور، والتطريز متين بعد كذا غسلة.", status: "published", pinned: true, reply: null, source: "site", handle: null, created_at: new Date(Date.now() - 86400_000 * 3).toISOString() },
+  { id: "dr2", product_id: "p2", name: "نور حسن", city: null, rating: 5, body: "وصلتني النهارده، القماش ناعم جداً 😍", status: "published", pinned: false, reply: "منوّرة يا نور!", source: "instagram", handle: "nour.home", created_at: new Date(Date.now() - 86400_000 * 1).toISOString() },
+  { id: "dr3", product_id: "p3", name: "مريم", city: null, rating: 5, body: "الكوفرتة دي في الفيديو أحلى بكتير على الطبيعة", status: "published", pinned: false, reply: null, source: "tiktok", handle: "mariam_decor", created_at: new Date(Date.now() - 86400_000 * 2).toISOString() },
+  { id: "dr4", product_id: null, name: "أحمد سمير", city: "الجيزة", rating: 5, body: "تعامل محترم وتوصيل سريع، أكيد هطلب تاني.", status: "published", pinned: false, reply: null, source: "facebook", handle: null, created_at: new Date(Date.now() - 86400_000 * 4).toISOString() },
+  { id: "dr5", product_id: "p4", name: "سارة", city: "الإسكندرية", rating: 5, body: "البشاكير وصلت، شكراً جداً على التغليف الحلو", status: "published", pinned: false, reply: "العفو يا سارة، نورتينا", source: "whatsapp", handle: null, created_at: new Date(Date.now() - 86400_000 * 6).toISOString() },
+];
 
 /** Run a query; on failure (no network, missing table) log it and return the fallback so the page still renders. */
 async function safe<T>(label: string, run: () => PromiseLike<{ data: T | null; error: unknown }>, fallback: T): Promise<T> {
@@ -66,7 +73,7 @@ export async function getReviews(productId?: string, limit = 12): Promise<Review
       if (productId) q = q.eq("product_id", productId);
       return q.order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(limit);
     },
-    [],
+    DEMO ? (DEMO_REVIEWS as unknown as Review[]) : [],
   );
 }
 

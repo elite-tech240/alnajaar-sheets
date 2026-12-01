@@ -171,6 +171,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
                         <span className="text-muted">{m.kind === "instapay" ? t("التحويل على InstaPay لـ", "Transfer on InstaPay to") : t("التحويل على رقم المحفظة", "Transfer to the wallet number")}</span>
                         <span className="flex items-center justify-between gap-2"><b className="text-base" dir="ltr">{m.account}</b><CopyButton text={m.account} lang={lang} /></span>
                         {m.holder && <span className="text-muted">{t("باسم: ", "Name: ")}{m.holder}</span>}
+                        {m.kind === "instapay" && m.link && <span className="text-[13px] font-semibold text-[#5B2A9D]">{t("بعد تأكيد الطلب هيظهر زرار يفتح تطبيق InstaPay على طول.", "After you place the order, a button will open the InstaPay app directly.")}</span>}
                         <span className="text-[13px] text-muted">{t("بعد تأكيد الطلب، صورة التحويل بتتبعت على واتساب، والطلب بيتجهّز بعد مراجعتها.", "After placing the order, send the transfer screenshot on WhatsApp; we prepare the order once it's checked.")}</span>
                       </div>
                     )}

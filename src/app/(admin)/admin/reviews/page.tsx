@@ -9,7 +9,6 @@ import { useAdmin } from "@/components/admin/AdminShell";
 import { ReviewCard, SOURCE_LABEL, type ReviewSource } from "@/components/ReviewCard";
 import { btn, Card, Chips, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, Pager, rowProps, Select, SetupNotice, Skeleton, Switch, TextInput, usePaged, useToast } from "@/components/admin/ui";
 
-const MAX_PINS = 3;
 const SOURCES: ReviewSource[] = ["facebook", "instagram", "tiktok", "whatsapp", "site"];
 const SOURCE_TONE: Record<ReviewSource, string> = {
   site: "border-ink bg-ink text-white",
@@ -55,7 +54,6 @@ export default function Reviews() {
   }
   const pins = (list ?? []).filter((r) => r.pinned).length;
   function pin(r: Review) {
-    if (!r.pinned && pins >= MAX_PINS) return toast(tr(`أقصى عدد للتثبيت ${MAX_PINS} تقييمات. محتاجين إلغاء تثبيت واحد الأول.`, `You can pin up to ${MAX_PINS}. Unpin one first.`), "err");
     void patch(r, { pinned: !r.pinned, ...(!r.pinned ? { status: "published" as const } : {}) }, r.pinned ? tr("اتشال التثبيت", "Unpinned") : tr("اتثبّت في الرئيسية", "Pinned to the home page"));
   }
 
@@ -74,7 +72,6 @@ export default function Reviews() {
     if ((draft.source === "instagram" || draft.source === "tiktok") && !/^@?[A-Za-z0-9._]{2,30}$/.test(draft.handle.trim())) e.handle = tr("اسم الحساب مطلوب، زي @nour.home", "The account name is required, like @nour.home");
     if (draft.body.trim().length < 5) e.body = tr("نص التقييم مطلوب (5 حروف على الأقل)", "Review text is required (at least 5 characters)");
     if (draft.source_url && !/^https?:\/\//.test(draft.source_url)) e.source_url = tr("الرابط لازم يبدأ بـ https://", "The link must start with https://");
-    if (draft.pinned && !list?.find((x) => x.id === draft.id)?.pinned && pins >= MAX_PINS) e.pinned = tr(`أقصى عدد للتثبيت ${MAX_PINS}`, `Up to ${MAX_PINS} pinned`);
     setErrs(e);
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -129,7 +126,7 @@ export default function Reviews() {
       {missing && <SetupNotice tr={tr} />}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Chips label={tr("حالة التقييم", "Review status")} value={tab} onChange={setTab} items={[{ key: "pending", label: label.pending, count: count("pending") }, { key: "published", label: label.published, count: count("published") }, { key: "hidden", label: label.hidden, count: count("hidden") }, { key: "all", label: tr("الكل", "All"), count: bySrc.length }]} />
-        <span className="flex items-center gap-1.5 text-sm text-muted"><BookmarkIcon className="size-4" />{tr(`${pins} / ${MAX_PINS} مثبّتين في الرئيسية`, `${pins} / ${MAX_PINS} pinned on home`)}</span>
+        <span className="flex items-center gap-1.5 text-sm text-muted"><BookmarkIcon className="size-4" />{tr(`${pins} مثبّتين أول الرئيسية — كل المنشور بيظهر بعدهم`, `${pins} pinned first on home — every published review follows`)}</span>
       </div>
       <div className="mb-5"><Chips label={tr("المنصة", "Platform")} value={src} onChange={setSrc} items={[{ key: "all" as const, label: tr("كل المنصات", "All platforms") }, ...SOURCES.map((s) => ({ key: s, label: lang === "ar" ? SOURCE_LABEL[s][0] : SOURCE_LABEL[s][1], count: all.filter((r) => (r.source ?? "site") === s).length }))]} /></div>
 

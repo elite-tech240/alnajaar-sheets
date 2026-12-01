@@ -14,7 +14,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   if (!isLang(lang)) notFound();
   const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const [cats, products, storefront, store, offers, reviews, ratings, zones] = await Promise.all([
-    getCategories(), getProducts(), getSetting("storefront"), getSetting("store"), getSetting("offers"), getReviews(undefined, 6), getRatings(), getZones(),
+    getCategories(), getProducts(), getSetting("storefront"), getSetting("store"), getSetting("offers"), getReviews(undefined, 40), getRatings(), getZones(),
   ]);
   const top = cats.filter((c) => !c.parent_id);
   const name = (c: Category) => pick(c, "name", lang);

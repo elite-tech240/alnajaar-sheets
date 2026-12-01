@@ -15,7 +15,7 @@ export type Storefront = {
 };
 
 export type PaymentKind = "cod" | "instapay" | "wallet";
-export type PaymentMethod = { id: string; kind: PaymentKind; on: boolean; name: L2; account: string; holder: string; note: L2; max: number };
+export type PaymentMethod = { id: string; kind: PaymentKind; on: boolean; name: L2; account: string; holder: string; note: L2; max: number; link?: string };
 
 export type StoreInfo = {
   name: L2;

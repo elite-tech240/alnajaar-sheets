@@ -45,6 +45,12 @@ function seed() {
     { id: rid(), product_id: "p3", name: "ريم", city: null, rating: 5, body: "الكوفرتة تقيلة ودافية جداً.", status: "pending", pinned: false, reply: null, created_at: new Date(Date.now() - 3600_000 * 5).toISOString() },
     { id: rid(), product_id: "p5", name: "كريم", city: "طنطا", rating: 2, body: "اللون مختلف شوية عن الصورة.", status: "pending", pinned: false, reply: null, created_at: new Date(Date.now() - 3600_000 * 20).toISOString() },
   ];
+  db.reviews.push(
+    { id: rid(), product_id: "p2", name: "نور حسن", city: null, rating: 5, body: "وصلتني النهارده، القماش ناعم جداً", status: "published", pinned: false, reply: "منوّرة يا نور!", source: "instagram", handle: "nour.home", source_url: null, created_at: new Date(Date.now() - 86400_000).toISOString() },
+    { id: rid(), product_id: "p3", name: "مريم", city: null, rating: 5, body: "الكوفرتة دي في الفيديو أحلى بكتير على الطبيعة", status: "published", pinned: false, reply: null, source: "tiktok", handle: "mariam_decor", source_url: null, created_at: new Date(Date.now() - 86400_000 * 2).toISOString() },
+    { id: rid(), product_id: null, name: "أحمد سمير", city: "الجيزة", rating: 5, body: "تعامل محترم وتوصيل سريع، أكيد هطلب تاني.", status: "published", pinned: false, reply: null, source: "facebook", handle: null, source_url: null, created_at: new Date(Date.now() - 86400_000 * 4).toISOString() },
+    { id: rid(), product_id: "p4", name: "سارة", city: "الإسكندرية", rating: 5, body: "البشاكير وصلت، شكراً جداً على التغليف الحلو", status: "published", pinned: false, reply: "العفو يا سارة، نورتينا", source: "whatsapp", handle: null, source_url: null, created_at: new Date(Date.now() - 86400_000 * 6).toISOString() },
+  );
   db.coupons = [
     { id: rid(), code: "WELCOME10", kind: "percent", value: 10, min_total: 0, starts_at: null, ends_at: null, max_uses: null, used: 14, is_active: true, created_at: new Date().toISOString() },
     { id: rid(), code: "FREESHIP", kind: "free_ship", value: 0, min_total: 1000, starts_at: null, ends_at: "2026-12-15", max_uses: 200, used: 31, is_active: false, created_at: new Date().toISOString() },

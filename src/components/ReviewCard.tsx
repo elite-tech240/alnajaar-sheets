@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { CheckIcon, HeartIcon, StarIcon } from "@heroicons/react/24/solid";
+import { ChatBubbleOvalLeftIcon, CheckIcon, HandThumbUpIcon, HeartIcon, StarIcon } from "@heroicons/react/24/solid";
 import type { Lang } from "@/lib/types";
 
 export type ReviewSource = "site" | "facebook" | "instagram" | "tiktok" | "whatsapp";
@@ -38,6 +38,12 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
   const date = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short" }).format(new Date(r.created_at));
   const time = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { hour: "numeric", minute: "2-digit" }).format(new Date(r.created_at));
   const handle = r.handle ? (r.handle.startsWith("@") ? r.handle : `@${r.handle}`) : null;
+  const who = (sub: string) => (
+    <span className="flex min-w-0 flex-1 flex-col items-start text-start leading-tight">
+      <b className="max-w-full truncate text-[15px]">{r.name}</b>
+      <span className={`max-w-full truncate text-xs ${sub}`}>{handle && <><bdi>{handle}</bdi> · </>}{date}</span>
+    </span>
+  );
   const product = r.product && (
     <span className="flex min-w-0 items-center gap-2.5">
       {r.product.img && <span className="relative size-9 flex-none overflow-hidden rounded-md"><Image src={r.product.img} alt="" fill sizes="36px" className="object-cover" /></span>}
@@ -51,14 +57,14 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
       <article className={`flex flex-col gap-3 rounded-2xl border border-[#DADDE1] bg-white p-4 text-[#050505] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${className}`}>
         <header className="flex items-center gap-2.5">
           <span className="flex size-10 flex-none items-center justify-center rounded-full bg-[#1877F2] text-sm font-bold text-white">{initials(r.name)}</span>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight"><b className="truncate text-[15px]">{r.name}</b><span className="text-xs text-[#65676B]">{date} · {r.city ?? t("فيسبوك", "Facebook")}</span></span>
-          <span className="rounded-md bg-[#E7F0FD] px-2 py-1 text-[11px] font-bold text-[#1877F2]">Facebook</span>
+          {who("text-[#65676B]")}
+          <span className="flex-none rounded-md bg-[#E7F0FD] px-2 py-1 text-[11px] font-bold text-[#1877F2]">Facebook</span>
         </header>
         <Stars n={r.rating} />
-        <p className="m-0 line-clamp-5 text-[15px] leading-relaxed">{r.body}</p>
+        <p className="m-0 line-clamp-5 text-start text-[15px] leading-relaxed" dir="auto">{r.body}</p>
         {product}
         {reply}
-        <footer className="mt-auto flex gap-5 border-t border-[#E4E6EB] pt-2.5 text-[13px] font-semibold text-[#65676B]"><span>👍 {t("أعجبني", "Like")}</span><span>💬 {t("تعليق", "Comment")}</span></footer>
+        <footer className="mt-auto flex items-center justify-between border-t border-[#E4E6EB] pt-2.5 text-[13px] font-semibold text-[#65676B]"><span className="flex items-center gap-1"><HandThumbUpIcon className="size-[18px]" />{t("أعجبني", "Like")}</span><span className="flex items-center gap-1"><ChatBubbleOvalLeftIcon className="size-[18px]" />{t("تعليق", "Comment")}</span></footer>
       </article>
     );
 
@@ -68,14 +74,14 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
         <div className="flex h-full flex-col gap-3 rounded-[14px] bg-white p-4 text-[#262626]">
           <header className="flex items-center gap-2.5">
             <span className="rounded-full bg-[linear-gradient(135deg,#FEDA75,#FA7E1E,#D62976,#962FBF)] p-[2px]"><span className="flex size-9 items-center justify-center rounded-full border-2 border-white bg-[#EFEFEF] text-xs font-bold">{initials(r.name)}</span></span>
-            <span className="flex min-w-0 flex-1 flex-col leading-tight"><b className="truncate text-sm" dir="ltr">{handle ?? r.name}</b><span className="text-xs text-[#8E8E8E]">{handle ? r.name : date}</span></span>
-            <span className="text-[11px] font-bold text-[#D62976]">Instagram</span>
+            {who("text-[#8E8E8E]")}
+            <span className="flex-none text-[11px] font-bold text-[#D62976]">Instagram</span>
           </header>
-          <p className="m-0 line-clamp-5 text-[15px] leading-relaxed"><b className="me-1.5" dir="ltr">{handle ?? r.name}</b>{r.body}</p>
-          <span className="flex items-center justify-between text-xs text-[#8E8E8E]"><span>{date} · {t("رد", "Reply")}</span><HeartIcon className="size-4 text-[#ED4956]" /></span>
           <Stars n={r.rating} />
+          <p className="m-0 line-clamp-5 text-start text-[15px] leading-relaxed" dir="auto">{r.body}</p>
           {product}
           {reply}
+          <footer className="mt-auto flex items-center justify-between border-t border-[#EFEFEF] pt-2.5 text-xs font-semibold text-[#8E8E8E]"><span>{t("رد", "Reply")}</span><HeartIcon className="size-[18px] text-[#ED4956]" /></footer>
         </div>
       </article>
     );
@@ -85,14 +91,14 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
       <article className={`flex flex-col gap-3 rounded-2xl bg-[#121212] p-4 text-white shadow-[inset_3px_0_0_#25F4EE,inset_-3px_0_0_#FE2C55] ${className}`}>
         <header className="flex items-center gap-2.5">
           <span className="flex size-10 flex-none items-center justify-center rounded-full bg-[#2F2F2F] text-sm font-bold">{initials(r.name)}</span>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight"><b className="truncate text-sm" dir="ltr">{handle ?? r.name}</b><span className="text-xs text-white/55">{date}</span></span>
-          <span className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-bold"><span className="text-[#25F4EE]">Tik</span><span className="text-[#FE2C55]">Tok</span></span>
+          {who("text-white/55")}
+          <span className="flex-none rounded-md bg-white/10 px-2 py-1 text-[11px] font-bold" dir="ltr"><span className="text-[#25F4EE]">Tik</span><span className="text-[#FE2C55]">Tok</span></span>
         </header>
-        <p className="m-0 line-clamp-5 text-[15px] leading-relaxed text-white/90">{r.body}</p>
-        <span className="flex items-center justify-between text-xs text-white/55"><span>{t("رد", "Reply")}</span><span className="flex items-center gap-1"><HeartIcon className="size-4 text-[#FE2C55]" />{t("أعجبني", "Like")}</span></span>
         <Stars n={r.rating} className="text-[#FE2C55]" off="text-white/20" />
+        <p className="m-0 line-clamp-5 text-start text-[15px] leading-relaxed text-white/90" dir="auto">{r.body}</p>
         {product}
         {r.reply && <p className="m-0 rounded-lg bg-white/10 p-2.5 text-[13px]"><b>{t("ردّ المتجر: ", "Store reply: ")}</b>{r.reply}</p>}
+        <footer className="mt-auto flex items-center justify-between border-t border-white/10 pt-2.5 text-xs font-semibold text-white/55"><span>{t("رد", "Reply")}</span><span className="flex items-center gap-1"><HeartIcon className="size-[18px] text-[#FE2C55]" />{t("أعجبني", "Like")}</span></footer>
       </article>
     );
 
@@ -101,12 +107,12 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
       <article className={`flex flex-col overflow-hidden rounded-2xl border border-[#D1D7DB] ${className}`}>
         <header className="flex items-center gap-2.5 bg-[#075E54] px-4 py-2.5 text-white">
           <span className="flex size-9 flex-none items-center justify-center rounded-full bg-white/20 text-xs font-bold">{initials(r.name)}</span>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight"><b className="truncate text-sm">{r.name}</b><span className="text-[11px] text-white/75">{r.city ?? "WhatsApp"}</span></span>
-          <span className="text-[11px] font-bold">WhatsApp</span>
+          {who("text-white/75")}
+          <span className="flex-none text-[11px] font-bold" dir="ltr">WhatsApp</span>
         </header>
         <div className="flex flex-1 flex-col gap-2 bg-[#ECE5DD] p-3.5">
           <div className="relative max-w-[92%] self-start rounded-xl rounded-ss-none bg-white px-3 py-2 text-[15px] leading-relaxed text-[#111B21] shadow-[0_1px_0.5px_rgba(0,0,0,0.13)]">
-            <p className="m-0 line-clamp-6">{r.body}</p>
+            <p className="m-0 line-clamp-6 text-start" dir="auto">{r.body}</p>
             <span className="mt-1 flex justify-end text-[11px] text-[#667781]">{time}</span>
           </div>
           {r.reply && (
@@ -115,7 +121,7 @@ export function ReviewCard({ r, lang, className = "" }: { r: ReviewLike; lang: L
               <span className="mt-1 flex items-center justify-end gap-0.5 text-[11px] text-[#667781]">{time}<CheckIcon className="size-3.5 text-[#53BDEB]" /><CheckIcon className="-ms-2.5 size-3.5 text-[#53BDEB]" /></span>
             </div>
           )}
-          <span className="mt-auto flex items-center justify-between gap-2 pt-1"><Stars n={r.rating} />{product}</span>
+          <span className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1"><Stars n={r.rating} />{product}</span>
         </div>
       </article>
     );

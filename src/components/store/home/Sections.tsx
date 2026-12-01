@@ -7,6 +7,7 @@ import type { Lang, Review } from "@/lib/types";
 import { imageUrl } from "@/lib/supabase";
 import { EYEBROW, H2, tr, WRAP } from "../kit";
 import { waLink } from "../Footer";
+import { ReviewsMarquee } from "./ReviewsMarquee";
 import { ReviewCard } from "../../ReviewCard";
 
 export function CategoryCircles({ lang, cats }: { lang: Lang; cats: { slug: string; name: string; img: string | null }[] }) {
@@ -179,13 +180,14 @@ export function Reviews({ lang, reviews }: { lang: Lang; reviews: Review[] }) {
         <h2 id="rev-h" className={H2}>{t("عملاؤنا بيقولوا إيه", "What our customers say")}</h2>
         <span className="text-sm text-muted"><b className="text-lg text-text">{avg.toFixed(1)}</b> {t(`من 5 · ${reviews.length} تقييم حقيقي`, `out of 5 · ${reviews.length} verified reviews`)}</span>
       </div>
-      <ul className="no-scrollbar m-0 -mx-4 flex list-none snap-x items-stretch gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:px-0">
-        {reviews.slice(0, 6).map((r) => (
-          <li key={r.id} className="flex w-[82%] flex-none snap-start md:w-auto">
-            <ReviewCard lang={lang} className="w-full" r={{ ...r, product: r.products ? { name: lang === "ar" ? r.products.name_ar : r.products.name_en, img: imageUrl(r.products.images?.[0]) } : null }} />
-          </li>
+      <ReviewsMarquee
+        label={t("تقييمات العملاء", "Customer reviews")}
+        pauseLabel={t("إيقاف الحركة", "Pause")}
+        playLabel={t("تشغيل الحركة", "Play")}
+        items={reviews.map((r) => (
+          <ReviewCard key={r.id} lang={lang} className="w-full" r={{ ...r, product: r.products ? { name: lang === "ar" ? r.products.name_ar : r.products.name_en, img: imageUrl(r.products.images?.[0]) } : null }} />
         ))}
-      </ul>
+      />
     </section>
   );
 }
