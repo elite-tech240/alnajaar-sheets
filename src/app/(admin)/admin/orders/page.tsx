@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowDownTrayIcon, ArrowUturnLeftIcon, MinusIcon, CheckBadgeIcon, CheckIcon, ChatBubbleOvalLeftIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, PencilSquareIcon, PhoneIcon, PlusIcon, PrinterIcon, TrashIcon, XMarkIcon,
+  ArrowDownTrayIcon, ArrowUturnLeftIcon, BanknotesIcon, MinusIcon, CheckBadgeIcon, CheckIcon, ChatBubbleOvalLeftIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, PencilSquareIcon, PhoneIcon, PlusIcon, PrinterIcon, TrashIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
@@ -36,6 +36,7 @@ function orderVars(o: FullOrder, storeName: string) {
     payment: (PAY_LABEL[o.payment_method ?? "cod"] ?? PAY_LABEL.cod)[ar ? 0 : 1],
     address: ar ? `${o.address}، ${o.area}، ${o.governorate}` : `${o.address}, ${o.area}, ${o.governorate}`,
     phone: o.phone,
+    deposit: Number(o.deposit_amount) > 0 ? (ar ? `العربون: ${money(Number(o.deposit_amount))} — الباقي عند الاستلام: ${money(Number(o.total) - Number(o.deposit_amount))}` : `Deposit: ${money(Number(o.deposit_amount))} — due on delivery: ${money(Number(o.total) - Number(o.deposit_amount))}`) : "",
   };
 }
 
@@ -187,6 +188,7 @@ function OrdersInner() {
   const stepLabel: Record<string, string> = { new: tr("الطلب اتعمل", "Order placed"), packed: tr("اتجهّز واتغلّف", "Packed"), shipped: tr("اتسلّم لشركة الشحن", "Handed to courier"), delivered: tr("وصل للعميل", "Delivered") };
   const locked = sel ? sel.status === "delivered" || sel.status === "cancelled" || sel.status === "returned" : true;
   const returnable = !!sel && ["shipped", "delivered"].includes(sel.status) && (sel.order_items ?? []).some((i) => left(i) > 0);
+  const depPending = !!sel && Number(sel.deposit_amount) > 0 && !sel.deposit_paid_at && !["cancelled", "returned", "delivered"].includes(sel.status);
   const anyReturned = !!sel && (sel.order_items ?? []).some((i) => (i.returned_qty ?? 0) > 0);
 
   const detail = sel && (
@@ -196,6 +198,13 @@ function OrdersInner() {
         <div className="flex items-center gap-2"><Badge className={statusTone[sel.status]}>{statusLabel(sel.status, tr)}</Badge><button type="button" onClick={() => setMobileDetail(false)} aria-label={tr("إغلاق التفاصيل", "Close details")} className={btn.icon}><XMarkIcon className="size-5" /></button></div>
       </div>
 
+      {depPending && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#EDE4F5] p-3">
+          <BanknotesIcon className="size-6 flex-none text-[#5B2A9D]" />
+          <span className="flex min-w-0 flex-1 flex-col text-sm"><b className="text-[#5B2A9D]">{tr(`مستني عربون ${formatPrice(Number(sel.deposit_amount), lang)}`, `Waiting for a ${formatPrice(Number(sel.deposit_amount), lang)} deposit`)}</b><span className="text-muted">{tr("الطلب ما يتجهّزش غير لما العربون يوصل", "Don't prepare the order until the deposit arrives")}</span></span>
+          <button type="button" disabled={saving} onClick={() => update({ deposit_paid_at: new Date().toISOString() }, tr("اتسجّل إن العربون وصل", "Deposit marked as received"))} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#5B2A9D] px-4 text-sm font-semibold text-white"><CheckIcon className="size-[18px]" />{tr("العربون وصل", "Deposit received")}</button>
+        </div>
+      )}
       {sel.status !== "cancelled" && sel.status !== "returned" && (
         <div className={`flex flex-wrap items-center gap-3 rounded-xl p-3 ${sel.confirmed_at ? "bg-ok-bg" : "bg-[#FBEFD5]"}`}>
           {sel.confirmed_at ? <CheckBadgeIcon className="size-6 flex-none text-ok" /> : <ClockIcon className="size-6 flex-none text-[#7A5300]" />}
@@ -228,6 +237,10 @@ function OrdersInner() {
         <div className="flex justify-between"><dt>{tr("التوصيل", "Delivery")}</dt><dd className="m-0">{Number(sel.shipping) ? formatPrice(Number(sel.shipping), lang) : tr("مجاني", "Free")}</dd></div>
         <div className="flex justify-between"><dt>{tr("الدفع", "Payment")}</dt><dd className="m-0 flex items-center gap-2">{(PAY_LABEL[sel.payment_method ?? "cod"] ?? PAY_LABEL.cod)[lang === "ar" ? 0 : 1]}<Badge className={sel.payment_status === "refunded" ? "bg-[#EDE4F5] text-[#5B2A9D]" : sel.payment_status === "paid" ? "bg-ok-bg text-ok" : "bg-[#FBEFD5] text-[#7A5300]"}>{sel.payment_status === "refunded" ? tr("اترد", "Refunded") : sel.payment_status === "paid" ? tr("اتدفع", "Paid") : tr("لسه", "Unpaid")}</Badge></dd></div>
         <div className="flex justify-between text-lg font-bold"><dt>{tr("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(Number(sel.total), lang)}</dd></div>
+        {Number(sel.deposit_amount) > 0 && <>
+          <div className="flex justify-between"><dt>{tr("العربون", "Deposit")}</dt><dd className="m-0 flex items-center gap-2">{formatPrice(Number(sel.deposit_amount), lang)}<Badge className={sel.deposit_paid_at ? "bg-ok-bg text-ok" : "bg-[#FBEFD5] text-[#7A5300]"}>{sel.deposit_paid_at ? tr("وصل", "Received") : tr("مستني", "Waiting")}</Badge></dd></div>
+          <div className="flex justify-between font-semibold"><dt>{tr("الباقي عند الاستلام", "Due on delivery")}</dt><dd className="m-0">{formatPrice(Number(sel.total) - Number(sel.deposit_amount), lang)}</dd></div>
+        </>}
         {!!Number(sel.refund_amount) && <><div className="flex justify-between text-[#5B2A9D]"><dt>{tr("اترد للعميل", "Refunded")}</dt><dd className="m-0">−{formatPrice(Number(sel.refund_amount), lang)}</dd></div>
         <div className="flex justify-between font-bold"><dt>{tr("الصافي", "Net")}</dt><dd className="m-0">{formatPrice(Number(sel.total) - Number(sel.refund_amount), lang)}</dd></div></>}
       </dl>
@@ -304,7 +317,7 @@ function OrdersInner() {
                     <td className="order-4 col-span-2 md:order-none md:px-4 md:py-3.5"><span className="block truncate">{o.customer_name}</span></td>
                     <td className="hidden md:table-cell md:px-4 md:py-3.5"><span className="flex items-center gap-2 text-sm" title={SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1]}><SourceMark s={o.source ?? "website"} />{SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1]}</span></td>
                     <td className="hidden md:table-cell md:px-4 md:py-3.5">{o.status === "cancelled" ? <span className="text-muted">—</span> : o.confirmed_at ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-ok"><CheckBadgeIcon className="size-[18px]" />{tr("اتبعت", "Sent")}</span> : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#7A5300]"><ClockIcon className="size-[18px]" />{tr("مستني", "Pending")}</span>}</td>
-                    <td className="order-2 justify-self-end md:order-none md:px-4 md:py-3.5"><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge></td>
+                    <td className="order-2 justify-self-end md:order-none md:px-4 md:py-3.5"><span className="inline-flex flex-wrap items-center justify-end gap-1.5"><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge>{Number(o.deposit_amount) > 0 && !o.deposit_paid_at && !["cancelled", "returned", "delivered"].includes(o.status) && <Badge className="bg-[#EDE4F5] text-[#5B2A9D]">{tr("مستني عربون", "Deposit due")}</Badge>}</span></td>
                     <td className="order-5 justify-self-end font-semibold md:order-none md:px-4 md:py-3.5">{formatPrice(Number(o.total), lang)}</td>
                   </tr>
                 ))}

@@ -114,6 +114,10 @@ export default function Settings() {
     if (pay.kind === "instapay" && pay.account.trim().length < 4) e.account = tr("عنوان InstaPay أو الرقم مطلوب", "The InstaPay address or number is required");
     if (pay.kind === "instapay" && pay.link && !/^https:\/\/(ipn\.eg|.*instapay)/i.test(pay.link.trim())) e.link = tr("الصقي لينك الدفع من تطبيق InstaPay (بيبدأ بـ https://ipn.eg)", "Paste the payment link from the InstaPay app (starts with https://ipn.eg)");
     if (pay.max < 0) e.max = tr("مبلغ صحيح", "A valid amount");
+    if (pay.kind === "cod" && pay.deposit?.on) {
+      if (!(pay.deposit.percent >= 1 && pay.deposit.percent <= 100)) e.dpct = tr("النسبة لازم تكون من 1 لـ 100", "The percentage must be 1 to 100");
+      if (pay.deposit.min < 0) e.dmin = tr("مبلغ صحيح", "A valid amount");
+    }
     setErrs(e);
     if (Object.keys(e).length) return;
     const clean = { ...pay, account: pay.account.trim(), holder: pay.holder.trim(), link: pay.kind === "instapay" ? (pay.link ?? "").trim() : "" };
@@ -282,7 +286,7 @@ export default function Settings() {
                 <li key={m.id} className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 ${m.on ? "border-line" : "border-dashed border-line-2 opacity-70"}`}>
                   <span className={`flex size-12 flex-none items-center justify-center rounded-full ${m.kind === "cod" ? "bg-ok-bg text-ok" : m.kind === "instapay" ? "bg-[#EEE7FA] text-[#5B2A9D]" : "bg-[#FDE8E8] text-[#B4232A]"}`}><Icon className="size-6" /></span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex flex-wrap items-center gap-2"><b className="text-[16px]">{m.name[lang]}</b><Badge>{m.kind === "cod" ? tr("عند الاستلام", "On delivery") : m.kind === "instapay" ? "InstaPay" : tr("محفظة", "Wallet")}</Badge></span>
+                    <span className="flex flex-wrap items-center gap-2"><b className="text-[16px]">{m.name[lang]}</b><Badge>{m.kind === "cod" ? tr("عند الاستلام", "On delivery") : m.kind === "instapay" ? "InstaPay" : tr("محفظة", "Wallet")}</Badge>{m.kind === "cod" && m.deposit?.on && <Badge className="bg-[#EDE4F5] text-[#5B2A9D]">{tr(`عربون ${m.deposit.percent}%`, `${m.deposit.percent}% deposit`)}</Badge>}</span>
                     {m.account && <span className="text-sm" dir="ltr" style={{ textAlign: lang === "ar" ? "right" : "left" }}>{m.account}{m.holder ? ` · ${m.holder}` : ""}</span>}
                     <span className="text-xs text-muted">{m.max ? tr(`للطلبات لحد ${formatPrice(m.max, lang)}`, `Orders up to ${formatPrice(m.max, lang)}`) : tr("لأي قيمة طلب", "Any order value")}</span>
                   </span>
@@ -392,6 +396,27 @@ export default function Settings() {
               <Field label={tr("وصف قصير بالإنجليزي (اختياري)", "Short note in English (optional)")} htmlFor="pm-nen"><TextInput id="pm-nen" value={pay.note.en} onChange={(v) => setPay({ ...pay, note: { ...pay.note, en: v } })} ltr /></Field>
               <Field label={tr("أقصى قيمة للطلب (ج.م)", "Maximum order (EGP)")} error={errs.max} hint={tr("0 = من غير حد", "0 = no limit")} htmlFor="pm-max"><TextInput id="pm-max" type="number" min={0} value={pay.max} onChange={(v) => setPay({ ...pay, max: Number(v) || 0 })} ltr /></Field>
             </div>
+            {pay.kind === "cod" && (() => {
+              const d = pay.deposit ?? { on: false, percent: 20, min: 0 };
+              const setD = (p: Partial<typeof d>) => setPay({ ...pay, deposit: { ...d, ...p } });
+              const noTransfer = !store.payments.some((m) => m.on && m.kind !== "cod" && m.account);
+              return (
+                <div className="flex flex-col gap-3 rounded-xl border border-line p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex flex-col"><b className="text-[15px]">{tr("عربون لتأكيد الطلب", "Deposit to confirm the order")}</b><span className="text-sm text-muted">{tr("العميل بيحوّل نسبة من الإجمالي، والباقي عند الاستلام", "The customer transfers a share of the total; the rest is paid on delivery")}</span></span>
+                    <Switch on={d.on} onChange={(on) => setD({ on })} label={tr("عربون لتأكيد الطلب", "Deposit to confirm the order")} />
+                  </div>
+                  {d.on && <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label={tr("نسبة العربون (%)", "Deposit (%)")} required error={errs.dpct} htmlFor="pm-dpct"><TextInput id="pm-dpct" type="number" min={1} max={100} value={d.percent} onChange={(v) => setD({ percent: Number(v) || 0 })} ltr /></Field>
+                      <Field label={tr("للطلبات من (ج.م)", "For orders from (EGP)")} error={errs.dmin} hint={tr("0 = كل الطلبات", "0 = every order")} htmlFor="pm-dmin"><TextInput id="pm-dmin" type="number" min={0} value={d.min} onChange={(v) => setD({ min: Number(v) || 0 })} ltr /></Field>
+                    </div>
+                    <p className="m-0 rounded-lg bg-soft p-3 text-sm text-body">{tr(`مثال: طلب بـ 2,000 ج.م → عربون ${formatPrice(Math.ceil(2000 * (d.percent || 0) / 100), lang)} والباقي ${formatPrice(2000 - Math.ceil(2000 * (d.percent || 0) / 100), lang)} عند الاستلام.`, `Example: a 2,000 EGP order → ${formatPrice(Math.ceil(2000 * (d.percent || 0) / 100), lang)} deposit and ${formatPrice(2000 - Math.ceil(2000 * (d.percent || 0) / 100), lang)} on delivery.`)}</p>
+                    {noTransfer && <p role="alert" className="m-0 text-sm font-semibold text-sale">{tr("لازم يكون فيه InstaPay أو محفظة شغالة عشان العميل يعرف يحوّل العربون.", "Turn on InstaPay or a wallet so customers can transfer the deposit.")}</p>}
+                  </>}
+                </div>
+              );
+            })()}
             <div className="flex min-h-12 items-center justify-between rounded-xl bg-soft px-3"><span className="text-[15px] font-semibold">{tr("ظاهرة في الدفع", "Shown at checkout")}</span><Switch on={pay.on} onChange={(on) => setPay({ ...pay, on })} label={tr("ظاهرة في الدفع", "Shown at checkout")} /></div>
           </>
         )}
@@ -455,15 +480,15 @@ export default function Settings() {
 }
 
 const MSG_VARS: Record<MessageKey, [string, string, string][]> = {
-  confirm: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["items", "المنتجات", "Items"], ["discount", "سطر الخصم", "Discount line"], ["shipping", "التوصيل", "Delivery"], ["total", "الإجمالي", "Total"], ["payment", "طريقة الدفع", "Payment"], ["address", "العنوان", "Address"], ["phone", "الموبايل", "Phone"]],
+  confirm: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["items", "المنتجات", "Items"], ["discount", "سطر الخصم", "Discount line"], ["shipping", "التوصيل", "Delivery"], ["total", "الإجمالي", "Total"], ["payment", "طريقة الدفع", "Payment"], ["deposit", "سطر العربون", "Deposit line"], ["address", "العنوان", "Address"], ["phone", "الموبايل", "Phone"]],
   edited: [],
   receipt: [["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"]],
 };
 MSG_VARS.edited = MSG_VARS.confirm;
 
 const SAMPLE: Record<"ar" | "en", Record<string, string>> = {
-  ar: { name: "منى أحمد", order: "1024", store: "", items: "• طقم مفرش «ليالي» (King · Beige) × 1 — ١٬٨٥٠ ج.م\n• ملاية بالأستك (Queen · White) × 2 — ١٬٣٠٠ ج.م", discount: "الخصم: −٣١٥ ج.م (WELCOME10)", shipping: "مجاني", total: "٢٬٨٣٥ ج.م", payment: "عند الاستلام", address: "١٢ شارع مكرم عبيد، مدينة نصر، القاهرة", phone: "01012345678" },
-  en: { name: "Mona Ahmed", order: "1024", store: "", items: "• “Layali” bedding set (King · Beige) × 1 — EGP 1,850\n• Fitted sheet (Queen · White) × 2 — EGP 1,300", discount: "Discount: −EGP 315 (WELCOME10)", shipping: "Free", total: "EGP 2,835", payment: "Cash on delivery", address: "12 Makram Ebeid St, Nasr City, Cairo", phone: "01012345678" },
+  ar: { name: "منى أحمد", order: "1024", store: "", items: "• طقم مفرش «ليالي» (King · Beige) × 1 — ١٬٨٥٠ ج.م\n• ملاية بالأستك (Queen · White) × 2 — ١٬٣٠٠ ج.م", discount: "الخصم: −٣١٥ ج.م (WELCOME10)", shipping: "مجاني", total: "٢٬٨٣٥ ج.م", payment: "عند الاستلام", deposit: "العربون: ٥٦٧ ج.م — الباقي عند الاستلام: ٢٬٢٦٨ ج.م", address: "١٢ شارع مكرم عبيد، مدينة نصر، القاهرة", phone: "01012345678" },
+  en: { name: "Mona Ahmed", order: "1024", store: "", items: "• “Layali” bedding set (King · Beige) × 1 — EGP 1,850\n• Fitted sheet (Queen · White) × 2 — EGP 1,300", discount: "Discount: −EGP 315 (WELCOME10)", shipping: "Free", total: "EGP 2,835", payment: "Cash on delivery", deposit: "Deposit: EGP 567 — due on delivery: EGP 2,268", address: "12 Makram Ebeid St, Nasr City, Cairo", phone: "01012345678" },
 };
 
 /** Edit the WhatsApp templates: pick a message and a language, insert {placeholders} at the cursor, see a live preview with a sample order. */

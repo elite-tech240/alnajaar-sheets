@@ -1,5 +1,6 @@
 "use client";
 
+import { depositFor } from "@/lib/settings";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,6 +43,8 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
   const fits = (m: PaymentMethod) => !m.max || sum.total <= m.max;
   const [payId, setPayId] = useState(methods.find((m) => fits(m))?.id ?? "");
   const pay = methods.find((m) => m.id === payId && fits(m)) ?? null;
+  const deposit = depositFor(pay, sum.total);
+  const transfer = methods.filter((m) => m.kind !== "cod" && m.account);
 
   const validate = (id: string, v: string): string => {
     if (id === "name") return v.trim().length < 3 ? t("الاسم بالكامل مطلوب", "Enter your full name") : "";
@@ -92,7 +95,8 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
     }
     const num = (res.data as { order_number: number }).order_number;
     cart.clear();
-    router.push(`/${lang}/order/${num}${pay.kind !== "cod" ? `?pay=${pay.id}` : ""}`);
+    const dep = Number((res.data as { deposit?: number }).deposit ?? 0);
+    router.push(`/${lang}/order/${num}${pay.kind !== "cod" ? `?pay=${pay.id}` : dep > 0 ? `?dep=${dep}` : ""}`);
   }
 
   if (cart.ready && !cart.lines.length)
@@ -166,6 +170,13 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
                         <span className="text-[13px] text-muted">{ok ? m.note[lang] || PAY_HINT(lang)[m.kind] : t(`متاح للطلبات لحد ${formatPrice(m.max, lang)}`, `Available for orders up to ${formatPrice(m.max, lang)}`)}</span>
                       </span>
                     </label>
+                    {on && m.kind === "cod" && deposit > 0 && (
+                      <div className="animate-fade-in mx-4 mb-4 flex flex-col gap-2 rounded-lg bg-white p-3.5 text-sm">
+                        <b className="text-[15px]">{t(`عربون ${m.deposit?.percent}% لتأكيد الطلب`, `${m.deposit?.percent}% deposit to confirm the order`)}</b>
+                        <span className="text-body">{t(`بيتحوّل ${formatPrice(deposit, lang)} دلوقتي، والباقي ${formatPrice(sum.total - deposit, lang)} عند الاستلام. الطلب بيتجهّز بعد ما العربون يوصل.`, `Transfer ${formatPrice(deposit, lang)} now and pay the remaining ${formatPrice(sum.total - deposit, lang)} on delivery. We prepare the order once the deposit arrives.`)}</span>
+                        {transfer.length > 0 && <span className="text-[13px] text-muted">{t("التحويل على: ", "Transfer by: ")}{transfer.map((x) => x.name[lang]).join(" · ")} — {t("التفاصيل بتظهر بعد تأكيد الطلب.", "details show after you place the order.")}</span>}
+                      </div>
+                    )}
                     {on && m.kind !== "cod" && m.account && (
                       <div className="animate-fade-in mx-4 mb-4 flex flex-col gap-2 rounded-lg bg-white p-3.5 text-sm">
                         <span className="text-muted">{m.kind === "instapay" ? t("التحويل على InstaPay لـ", "Transfer on InstaPay to") : t("التحويل على رقم المحفظة", "Transfer to the wallet number")}</span>
@@ -207,6 +218,10 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
             {sum.discount > 0 && <div className="flex justify-between text-ok"><dt>{t("الخصم", "Discount")}</dt><dd className="m-0">−{formatPrice(sum.discount, lang)}</dd></div>}
             <div className="flex justify-between"><dt>{t("التوصيل", "Delivery")}</dt><dd className={`m-0 ${sum.shipping === 0 ? "font-semibold text-ok" : ""}`}>{sum.shipping === null ? "—" : sum.shipping === 0 ? t("مجاني", "Free") : formatPrice(sum.shipping, lang)}</dd></div>
             <div className="flex justify-between border-t border-line pt-3 text-lg font-bold"><dt>{t("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(sum.total, lang)}</dd></div>
+            {deposit > 0 && <>
+              <div className="flex justify-between font-semibold text-[#5B2A9D]"><dt>{t("العربون دلوقتي", "Deposit now")}</dt><dd className="m-0">{formatPrice(deposit, lang)}</dd></div>
+              <div className="flex justify-between text-body"><dt>{t("الباقي عند الاستلام", "Rest on delivery")}</dt><dd className="m-0">{formatPrice(sum.total - deposit, lang)}</dd></div>
+            </>}
           </dl>
           {serverErr && <p role="alert" className="animate-slide-up m-0 rounded-xl bg-[#F8E3DD] p-3.5 text-sm font-medium text-[#8E3420]">{serverErr}</p>}
           <button type="submit" disabled={busy || !cart.ready} className={`${BTN_P} w-full`}>

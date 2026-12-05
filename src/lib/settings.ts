@@ -15,7 +15,16 @@ export type Storefront = {
 };
 
 export type PaymentKind = "cod" | "instapay" | "wallet";
-export type PaymentMethod = { id: string; kind: PaymentKind; on: boolean; name: L2; account: string; holder: string; note: L2; max: number; link?: string };
+export type PaymentMethod = { id: string; kind: PaymentKind; on: boolean; name: L2; account: string; holder: string; note: L2; max: number; link?: string; deposit?: Deposit };
+/** Cash on delivery only: a share of the total transferred up front to confirm the order. min = only for orders from this total (0 = every order). */
+export type Deposit = { on: boolean; percent: number; min: number };
+
+/** Deposit owed for an order total, or 0. */
+export function depositFor(m: PaymentMethod | null | undefined, total: number) {
+  const d = m?.kind === "cod" ? m.deposit : undefined;
+  if (!d?.on || total < (d.min || 0)) return 0;
+  return Math.ceil((total * Math.min(Math.max(d.percent, 0), 100)) / 100);
+}
 
 export type StoreInfo = {
   name: L2;
@@ -109,12 +118,12 @@ export const DEFAULT_STORE: StoreInfo = {
   },
   messages: {
     confirm: {
-      ar: "أهلاً {name} 👋\nشكراً لطلبك من {store}! دي تفاصيل طلب رقم #{order}:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
-      en: "Hi {name} 👋\nThank you for ordering from {store}! Here are the details of order #{order}:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
+      ar: "أهلاً {name} 👋\nشكراً لطلبك من {store}! دي تفاصيل طلب رقم #{order}:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\n{deposit}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
+      en: "Hi {name} 👋\nThank you for ordering from {store}! Here are the details of order #{order}:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\n{deposit}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
     },
     edited: {
-      ar: "أهلاً {name} 👋\nطلبك رقم #{order} من {store} اتعدّل، ودي التفاصيل الجديدة:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
-      en: "Hi {name} 👋\nYour order #{order} from {store} has been updated. Here are the new details:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
+      ar: "أهلاً {name} 👋\nطلبك رقم #{order} من {store} اتعدّل، ودي التفاصيل الجديدة:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\n{deposit}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
+      en: "Hi {name} 👋\nYour order #{order} from {store} has been updated. Here are the new details:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\n{deposit}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
     },
     receipt: { ar: "إيصال تحويل طلب رقم {order}", en: "Transfer receipt for order {order}" },
   },

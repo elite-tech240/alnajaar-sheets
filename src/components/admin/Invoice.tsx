@@ -12,6 +12,7 @@ const PAY: Record<string, [string, string]> = { cod: ["الدفع عند الا�
 
 /** The printable bill, in the store's design system. Fixed 794px width (A4 at 96dpi) so print and PDF match. */
 export const Invoice = forwardRef<HTMLDivElement, { order: InvoiceOrder; store: StoreInfo; lang: "ar" | "en" }>(function Invoice({ order: o, store, lang }, ref) {
+  const dep = Number(o.deposit_amount ?? 0);
   const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const date = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(o.created_at));
   const pay = PAY[o.payment_method ?? "cod"] ?? PAY.cod;
@@ -81,7 +82,9 @@ export const Invoice = forwardRef<HTMLDivElement, { order: InvoiceOrder; store: 
             <div className="flex justify-between"><dt className="text-muted">{t("المجموع", "Subtotal")}</dt><dd className="m-0">{formatPrice(Number(o.subtotal), lang)}</dd></div>
             {!!Number(o.discount) && <div className="flex justify-between text-ok"><dt>{t("الخصم", "Discount")}{o.coupon_code ? ` (${o.coupon_code})` : ""}</dt><dd className="m-0">−{formatPrice(Number(o.discount), lang)}</dd></div>}
             <div className="flex justify-between"><dt className="text-muted">{t("التوصيل", "Delivery")}</dt><dd className="m-0">{Number(o.shipping) ? formatPrice(Number(o.shipping), lang) : t("مجاني", "Free")}</dd></div>
-            <div className="mt-1 flex items-center justify-between rounded-xl bg-ink px-4 py-3 text-white"><dt className="font-semibold">{t("المطلوب", "Amount due")}</dt><dd className="m-0 text-[18px] font-bold text-gold-light">{formatPrice(Number(o.total), lang)}</dd></div>
+            {dep > 0 && <div className="flex justify-between"><dt className="text-muted">{t("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(Number(o.total), lang)}</dd></div>}
+            {dep > 0 && <div className="flex justify-between"><dt className="text-muted">{o.deposit_paid_at ? t("العربون (اتدفع)", "Deposit (paid)") : t("العربون", "Deposit")}</dt><dd className="m-0">−{formatPrice(dep, lang)}</dd></div>}
+            <div className="mt-1 flex items-center justify-between rounded-xl bg-ink px-4 py-3 text-white"><dt className="font-semibold">{dep > 0 ? t("المطلوب عند الاستلام", "Due on delivery") : t("المطلوب", "Amount due")}</dt><dd className="m-0 text-[18px] font-bold text-gold-light">{formatPrice(Number(o.total) - dep, lang)}</dd></div>
           </dl>
         </div>
         {(o.notes || o.gift_wrap) && (

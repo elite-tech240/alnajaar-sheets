@@ -97,6 +97,8 @@ export type Order = {
   coupon_code?: string | null;
   cancel_reason?: string | null;
   refund_amount?: number;
+  deposit_amount?: number;
+  deposit_paid_at?: string | null;
   return_reason?: string | null;
   returned_at?: string | null;
   source?: "website" | "facebook" | "instagram" | "tiktok" | "whatsapp" | "phone";
