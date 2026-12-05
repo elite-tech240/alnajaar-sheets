@@ -36,3 +36,8 @@ export function freeShipOver(offers: AutoOffers) {
 export function qtyRule(offers: AutoOffers) {
   return activeRules(offers).filter((r) => r.kind === "qty").sort((a, b) => b.percent - a.percent)[0] ?? null;
 }
+
+/** What the store kept from an order: its total minus anything refunded on a return. */
+export const net = (o: { total: number | string; refund_amount?: number | string | null }) => Number(o.total) - Number(o.refund_amount ?? 0);
+/** Orders that count as sales: not cancelled and not fully returned. */
+export const counts = (o: { status: string }) => o.status !== "cancelled" && o.status !== "returned";

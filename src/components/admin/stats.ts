@@ -1,4 +1,5 @@
 import type { Order } from "@/lib/types";
+import { net, counts } from "@/lib/pricing";
 
 export type Period = "today" | "7" | "30" | "365";
 /** A fixed date far in the future: "up to now" without reading the clock during render. */
@@ -21,8 +22,8 @@ export function windows(p: Period, now = new Date()) {
 
 export function kpis(orders: OrderWithItems[], from: Date, to: Date) {
   const inRange = orders.filter((o) => { const d = new Date(o.created_at); return d >= from && d < to; });
-  const live = inRange.filter((o) => o.status !== "cancelled");
-  const sales = live.reduce((a, o) => a + Number(o.total), 0);
+  const live = inRange.filter((o) => counts(o));
+  const sales = live.reduce((a, o) => a + net(o), 0);
   const phones = new Set(inRange.map((o) => o.phone));
   const earlier = new Set(orders.filter((o) => new Date(o.created_at) < from).map((o) => o.phone));
   const fresh = [...phones].filter((p) => !earlier.has(p)).length;
@@ -43,10 +44,10 @@ export const change = (now: number, before: number) => (before ? (now - before) 
 export function topProducts(list: OrderWithItems[], n = 5) {
   const m = new Map<string, { name_ar: string; name_en: string; qty: number; total: number }>();
   for (const o of list) {
-    if (o.status === "cancelled") continue;
+    if (!counts(o)) continue;
     for (const i of o.order_items ?? []) {
       const r = m.get(i.name_en) ?? { name_ar: i.name_ar, name_en: i.name_en, qty: 0, total: 0 };
-      r.qty += i.qty;
+      r.qty += i.qty - (i.returned_qty ?? 0);
       r.total += Number(i.line_total);
       m.set(i.name_en, r);
     }
@@ -68,10 +69,10 @@ export function series(list: OrderWithItems[], p: Period, lang: "ar" | "en") {
     for (let d = n - 1; d >= 0; d--) { const f = new Date(now); f.setHours(0, 0, 0, 0); f.setDate(f.getDate() - d); const t = new Date(f); t.setDate(t.getDate() + 1); buckets.push({ label: n <= 7 ? fmt({ weekday: "short" }).format(f) : fmt({ day: "numeric" }).format(f), from: f, to: t, value: 0 }); }
   }
   for (const o of list) {
-    if (o.status === "cancelled") continue;
+    if (!counts(o)) continue;
     const d = new Date(o.created_at);
     const b = buckets.find((x) => d >= x.from && d < x.to);
-    if (b) b.value += Number(o.total);
+    if (b) b.value += net(o);
   }
   return buckets;
 }

@@ -17,13 +17,14 @@ type Tracked = {
 const FLOW: OrderStatus[] = ["new", "packed", "shipped", "delivered"];
 
 export function statusLabel(lang: Lang, s: OrderStatus) {
-  const ar = { new: "اتسجّل", packed: "بيتجهّز", shipped: "في الطريق", delivered: "اتسلّم", cancelled: "اتلغى" };
-  const en = { new: "Placed", packed: "Being prepared", shipped: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+  const ar = { new: "اتسجّل", packed: "بيتجهّز", shipped: "في الطريق", delivered: "اتسلّم", cancelled: "اتلغى", returned: "اترجع" };
+  const en = { new: "Placed", packed: "Being prepared", shipped: "On the way", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" };
   return (lang === "ar" ? ar : en)[s];
 }
 
 function Timeline({ lang, status }: { lang: Lang; status: OrderStatus }) {
   if (status === "cancelled") return <p className="m-0 rounded-xl bg-[#F8E3DD] px-4 py-3 font-semibold text-[#8E3420]">{statusLabel(lang, status)}</p>;
+  if (status === "returned") return <p className="m-0 rounded-xl bg-[#EDE4F5] px-4 py-3 font-semibold text-[#5B2A9D]">{statusLabel(lang, status)}</p>;
   const at = FLOW.indexOf(status);
   return (
     <ol className="m-0 grid list-none grid-cols-4 gap-1 p-0">

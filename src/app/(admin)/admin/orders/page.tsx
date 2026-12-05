@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowDownTrayIcon, CheckBadgeIcon, CheckIcon, ChatBubbleOvalLeftIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, PencilSquareIcon, PhoneIcon, PlusIcon, PrinterIcon, TrashIcon, XMarkIcon,
+  ArrowDownTrayIcon, ArrowUturnLeftIcon, MinusIcon, CheckBadgeIcon, CheckIcon, ChatBubbleOvalLeftIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, PencilSquareIcon, PhoneIcon, PlusIcon, PrinterIcon, TrashIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
@@ -19,6 +19,8 @@ const PHONE_RE = /^01[0125][0-9]{8}$/;
 type Item = InvoiceItem & { id?: string; variant_id?: string | null; product_id?: string | null };
 type FullOrder = InvoiceOrder & { order_items?: Item[]; zone_id?: string | null; confirmed_at?: string | null; edited_at?: string | null; lang?: string };
 const PAY_LABEL: Record<string, [string, string]> = { cod: ["عند الاستلام", "Cash on delivery"], instapay: ["InstaPay", "InstaPay"], wallet: ["محفظة", "Wallet"] };
+const RETURN_REASONS: [string, string][] = [["المقاس مش مناسب", "Wrong size"], ["عيب في المنتج", "Defective item"], ["اللون مختلف عن الصور", "Color differs from photos"], ["العميل غيّر رأيه", "Customer changed their mind"], ["العميل رفض الاستلام", "Refused at delivery"]];
+const left = (i: { qty: number; returned_qty?: number }) => i.qty - (i.returned_qty ?? 0);
 const REASONS: [string, string][] = [["العميل غيّر رأيه", "Customer changed their mind"], ["مفيش رد على الموبايل", "No answer on the phone"], ["المنتج خلص", "Out of stock"], ["عنوان غلط", "Wrong address"]];
 
 /** WhatsApp confirmation text, in the language the customer ordered in. */
@@ -67,6 +69,7 @@ function OrdersInner() {
   const [reason, setReason] = useState("");
   const [reasonErr, setReasonErr] = useState("");
   const [restock, setRestock] = useState(true);
+  const [ret, setRet] = useState<null | { lines: Record<string, { qty: number; restock: boolean }>; reason: string; refund: string; refundTouched: boolean; err: string }>(null);
   const [form, setForm] = useState<null | { mode: "new" } | { mode: "edit"; order: FullOrder }>(params.get("new") === "1" ? { mode: "new" } : null);
   const [mobileDetail, setMobileDetail] = useState(false);
   const [back, setBack] = useState<OrderStatus | null>(null);
@@ -120,6 +123,43 @@ function OrdersInner() {
     void update({ confirmed_at: new Date().toISOString() }, edited ? tr("اتبعت التأكيد بالتعديل على واتساب", "Updated confirmation sent on WhatsApp") : tr("اتبعت التأكيد على واتساب", "Confirmation sent on WhatsApp"), o.id);
   }
 
+  function openReturn() {
+    if (!sel) return;
+    const lines: Record<string, { qty: number; restock: boolean }> = {};
+    (sel.order_items ?? []).forEach((i) => { if (left(i) > 0) lines[i.id] = { qty: 0, restock: true }; });
+    setRet({ lines, reason: "", refund: "0", refundTouched: false, err: "" });
+  }
+
+  function retValue(lines: Record<string, { qty: number }>) {
+    return (sel?.order_items ?? []).reduce((a, i) => a + (lines[i.id]?.qty ?? 0) * Number(i.unit_price), 0);
+  }
+
+  function setRetLine(id: string, patch: Partial<{ qty: number; restock: boolean }>) {
+    setRet((r) => {
+      if (!r) return r;
+      const lines = { ...r.lines, [id]: { ...r.lines[id], ...patch } };
+      return { ...r, lines, err: "", refund: r.refundTouched ? r.refund : String(retValue(lines)) };
+    });
+  }
+
+  async function doReturn() {
+    if (!sel || !ret) return;
+    const items = Object.entries(ret.lines).filter(([, l]) => l.qty > 0).map(([id, l]) => ({ id, qty: l.qty, restock: l.restock }));
+    if (!items.length) return setRet({ ...ret, err: tr("اختيار قطعة واحدة على الأقل رجعت", "Pick at least one returned item") });
+    if (ret.reason.trim().length < 2) return setRet({ ...ret, err: tr("سبب الإرجاع مطلوب", "A reason is required") });
+    const refund = Number(ret.refund || 0);
+    const maxRefund = Number(sel.total) - Number(sel.refund_amount ?? 0);
+    if (!(refund >= 0) || refund > maxRefund) return setRet({ ...ret, err: tr(`المبلغ المرتجع لازم يكون بين 0 و ${maxRefund}`, `Refund must be between 0 and ${maxRefund}`) });
+    setSaving(true);
+    const { error } = await browserClient().rpc("admin_record_return", { p_order: sel.id, p_items: items, p_refund: refund, p_reason: ret.reason.trim() });
+    setSaving(false);
+    if (error) return toast(tr("مقدرناش نسجّل المرتجع.", "Couldn't record the return."), "err");
+    setRet(null);
+    await load();
+    refreshCounts();
+    toast(tr(`اتسجّل مرتجع لطلب ${sel.order_number}`, `Return recorded for order ${sel.order_number}`));
+  }
+
   async function doCancel() {
     if (reason.trim().length < 3) return setReasonErr(tr("سبب الإلغاء مطلوب", "A reason is required"));
     if (!sel) return;
@@ -156,7 +196,9 @@ function OrdersInner() {
   const next = sel && step >= 0 && step < FLOW.length - 1 ? FLOW[step + 1] : null;
   const nextLabel: Partial<Record<OrderStatus, string>> = { packed: tr("تعليم كـ «اتجهّز»", "Mark as packed"), shipped: tr("تعليم كـ «اتشحن»", "Mark as shipped"), delivered: tr("تعليم كـ «اتسلّم»", "Mark as delivered") };
   const stepLabel: Record<string, string> = { new: tr("الطلب اتعمل", "Order placed"), packed: tr("اتجهّز واتغلّف", "Packed"), shipped: tr("اتسلّم لشركة الشحن", "Handed to courier"), delivered: tr("وصل للعميل", "Delivered") };
-  const locked = sel ? sel.status === "delivered" || sel.status === "cancelled" : true;
+  const locked = sel ? sel.status === "delivered" || sel.status === "cancelled" || sel.status === "returned" : true;
+  const returnable = !!sel && ["shipped", "delivered"].includes(sel.status) && (sel.order_items ?? []).some((i) => left(i) > 0);
+  const anyReturned = !!sel && (sel.order_items ?? []).some((i) => (i.returned_qty ?? 0) > 0);
 
   const detail = sel && (
     <Card className="flex flex-col gap-4 lg:max-h-[calc(100dvh-120px)] lg:overflow-y-auto">
@@ -165,7 +207,7 @@ function OrdersInner() {
         <div className="flex items-center gap-2"><Badge className={statusTone[sel.status]}>{statusLabel(sel.status, tr)}</Badge><button type="button" onClick={() => setMobileDetail(false)} aria-label={tr("إغلاق التفاصيل", "Close details")} className={`${btn.icon} lg:hidden`}><XMarkIcon className="size-5" /></button></div>
       </div>
 
-      {sel.status !== "cancelled" && (
+      {sel.status !== "cancelled" && sel.status !== "returned" && (
         <div className={`flex flex-wrap items-center gap-3 rounded-xl p-3 ${sel.confirmed_at ? "bg-ok-bg" : "bg-[#FBEFD5]"}`}>
           {sel.confirmed_at ? <CheckBadgeIcon className="size-6 flex-none text-ok" /> : <ClockIcon className="size-6 flex-none text-[#7A5300]" />}
           <span className="flex min-w-0 flex-1 flex-col text-sm">
@@ -188,7 +230,7 @@ function OrdersInner() {
       </div>
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
         {(sel.order_items ?? []).map((i, k) => (
-          <li key={i.id ?? k} className="flex justify-between gap-3 text-[15px]"><span className="flex flex-col"><b>{lang === "ar" ? i.name_ar : i.name_en}</b><span className="text-sm text-muted">{i.variant_label} · ×{i.qty}</span></span><span className="flex-none font-semibold">{formatPrice(Number(i.line_total), lang)}</span></li>
+          <li key={i.id ?? k} className="flex justify-between gap-3 text-[15px]"><span className="flex flex-col"><b>{lang === "ar" ? i.name_ar : i.name_en}</b><span className="text-sm text-muted">{i.variant_label} · ×{i.qty}</span>{!!i.returned_qty && <span className="mt-0.5 w-fit rounded-full bg-[#EDE4F5] px-2 py-0.5 text-xs font-semibold text-[#5B2A9D]">{tr(`رجع ×${i.returned_qty}`, `Returned ×${i.returned_qty}`)}</span>}</span><span className="flex-none font-semibold">{formatPrice(Number(i.line_total), lang)}</span></li>
         ))}
       </ul>
       <dl className="m-0 flex flex-col gap-1.5 border-t border-line pt-3 text-[15px]">
@@ -197,12 +239,17 @@ function OrdersInner() {
         <div className="flex justify-between"><dt>{tr("التوصيل", "Delivery")}</dt><dd className="m-0">{Number(sel.shipping) ? formatPrice(Number(sel.shipping), lang) : tr("مجاني", "Free")}</dd></div>
         <div className="flex justify-between"><dt>{tr("الدفع", "Payment")}</dt><dd className="m-0 flex items-center gap-2">{(PAY_LABEL[sel.payment_method ?? "cod"] ?? PAY_LABEL.cod)[lang === "ar" ? 0 : 1]}<Badge className={sel.payment_status === "paid" ? "bg-ok-bg text-ok" : "bg-[#FBEFD5] text-[#7A5300]"}>{sel.payment_status === "paid" ? tr("اتدفع", "Paid") : tr("لسه", "Unpaid")}</Badge></dd></div>
         <div className="flex justify-between text-lg font-bold"><dt>{tr("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(Number(sel.total), lang)}</dd></div>
+        {!!Number(sel.refund_amount) && <><div className="flex justify-between text-[#5B2A9D]"><dt>{tr("اترد للعميل", "Refunded")}</dt><dd className="m-0">−{formatPrice(Number(sel.refund_amount), lang)}</dd></div>
+        <div className="flex justify-between font-bold"><dt>{tr("الصافي", "Net")}</dt><dd className="m-0">{formatPrice(Number(sel.total) - Number(sel.refund_amount), lang)}</dd></div></>}
       </dl>
       {sel.payment_status !== "paid" && sel.payment_method && sel.payment_method !== "cod" && sel.status !== "cancelled" && (
         <button type="button" onClick={() => update({ payment_status: "paid" }, tr("اتسجّل إن التحويل وصل", "Payment marked as received"))} className={btn.secondary}><CheckIcon className="size-[18px]" />{tr("التحويل وصل", "Transfer received")}</button>
       )}
 
-      {sel.status === "cancelled" ? (
+      {anyReturned && (
+        <p className="m-0 rounded-xl bg-[#EDE4F5] p-3 text-sm text-[#5B2A9D]"><b>{sel.status === "returned" ? tr("مرتجع بالكامل", "Fully returned") : tr("مرتجع جزئي", "Partly returned")}</b>{sel.return_reason ? ` — ${sel.return_reason}` : ""}{sel.returned_at ? <span className="block text-xs opacity-80">{fmtDate(sel.returned_at, lang)}</span> : null}</p>
+      )}
+      {sel.status === "returned" ? null : sel.status === "cancelled" ? (
         <p className="m-0 rounded-xl bg-[#F8E3DD] p-3 text-sm text-[#8E3420]"><b>{tr("اتلغى", "Cancelled")}</b>{sel.cancel_reason ? ` — ${sel.cancel_reason}` : ""}</p>
       ) : (
         <div>
@@ -234,6 +281,7 @@ function OrdersInner() {
         {next && !locked && <button type="button" disabled={saving} onClick={() => setStatus(next)} className={`${btn.primary} flex-1`}>{saving ? tr("بنحفظ…", "Saving…") : nextLabel[next]}</button>}
         {!locked && <button type="button" onClick={() => setForm({ mode: "edit", order: sel })} className={btn.secondary}><PencilSquareIcon className="size-[18px]" />{tr("تعديل الطلب", "Edit order")}</button>}
         <button type="button" onClick={() => setBill(sel)} className={btn.secondary}><DocumentTextIcon className="size-[18px]" />{tr("الفاتورة", "Invoice")}</button>
+        {returnable && <button type="button" onClick={openReturn} className={btn.secondary}><ArrowUturnLeftIcon className="size-[18px]" />{anyReturned ? tr("مرتجع تاني", "Another return") : tr("تسجيل مرتجع", "Record a return")}</button>}
         {!locked && <button type="button" onClick={() => { setReason(""); setReasonErr(""); setCancel(true); }} className={`${btn.ghost} text-sale`}>{tr("إلغاء الطلب", "Cancel order")}</button>}
       </div>
     </Card>
@@ -294,6 +342,41 @@ function OrdersInner() {
         </Field>
         {reason && !isPreset && <Field label={tr("السبب بالتفصيل", "Details")} htmlFor="c-other"><TextInput id="c-other" value={reason.trimStart()} onChange={(v) => { setReason(v || " "); setReasonErr(""); }} /></Field>}
         <label className="flex min-h-11 items-center gap-3 text-[15px]"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} className="size-5 accent-ink" />{tr("رجوع الكمية للمخزون", "Return the items to stock")}</label>
+      </Modal>
+
+      <Modal open={!!ret} onClose={() => setRet(null)} busy={saving} width={560} title={tr(`مرتجع طلب #${sel?.order_number ?? ""}`, `Return for order #${sel?.order_number ?? ""}`)} intro={tr("اختيار القطع اللي رجعت وكميتها. لو كل القطع رجعت، الطلب بيبقى «مرتجع».", "Pick the items that came back. If everything comes back, the order becomes “Returned”.")} footer={<>
+        <button type="button" onClick={() => setRet(null)} disabled={saving} className={btn.secondary}>{tr("رجوع", "Back")}</button>
+        <button type="button" onClick={doReturn} disabled={saving} className={btn.primary}>{saving ? tr("بنسجّل…", "Saving…") : tr("تسجيل المرتجع", "Record return")}</button>
+      </>}>
+        {ret && sel && <div className="flex flex-col gap-4">
+          <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line p-0">
+            {(sel.order_items ?? []).filter((i) => ret.lines[i.id]).map((i) => {
+              const l = ret.lines[i.id], max = left(i);
+              return (
+                <li key={i.id} className="flex flex-col gap-2 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 flex-col"><b className="truncate">{lang === "ar" ? i.name_ar : i.name_en}</b><span className="text-sm text-muted">{i.variant_label} · {tr(`متاح يرجع ${max}`, `${max} returnable`)}</span></span>
+                    <span className="flex flex-none items-center gap-1 rounded-full border border-line">
+                      <button type="button" aria-label={tr("أقل", "Fewer")} disabled={l.qty <= 0} onClick={() => setRetLine(i.id, { qty: l.qty - 1 })} className="flex size-10 items-center justify-center rounded-full disabled:opacity-30"><MinusIcon className="size-4" /></button>
+                      <b className="w-6 text-center" aria-live="polite">{l.qty}</b>
+                      <button type="button" aria-label={tr("أكتر", "More")} disabled={l.qty >= max} onClick={() => setRetLine(i.id, { qty: l.qty + 1 })} className="flex size-10 items-center justify-center rounded-full disabled:opacity-30"><PlusIcon className="size-4" /></button>
+                    </span>
+                  </div>
+                  {l.qty > 0 && <label className="flex min-h-10 items-center gap-3 text-sm"><input type="checkbox" checked={l.restock} onChange={(e) => setRetLine(i.id, { restock: e.target.checked })} className="size-5 accent-ink" />{l.restock ? tr("ترجع المخزون", "Goes back to stock") : tr("تالفة — مش هترجع المخزون", "Damaged — not restocked")}</label>}
+                </li>
+              );
+            })}
+          </ul>
+          <Field label={tr("سبب الإرجاع", "Reason")} required htmlFor="r-reason">
+            <Select id="r-reason" value={RETURN_REASONS.some(([a]) => a === ret.reason) ? ret.reason : ret.reason ? "other" : ""} onChange={(v) => setRet({ ...ret, reason: v === "other" ? " " : v, err: "" })} placeholder={tr("اختيار السبب", "Choose a reason")} searchable={false}
+              options={[...RETURN_REASONS.map(([ar, en]) => ({ value: ar, label: lang === "ar" ? ar : en })), { value: "other", label: tr("سبب تاني", "Other reason") }]} />
+          </Field>
+          {ret.reason && !RETURN_REASONS.some(([a]) => a === ret.reason) && <Field label={tr("السبب بالتفصيل", "Details")} htmlFor="r-other"><TextInput id="r-other" value={ret.reason.trimStart()} onChange={(v) => setRet({ ...ret, reason: v || " ", err: "" })} /></Field>}
+          <Field label={tr("المبلغ اللي اترد للعميل (ج.م)", "Amount refunded (EGP)")} hint={tr("بيتحسب من أسعار القطع، وممكن تغييره لو هتخصمي الشحن مثلاً.", "Worked out from item prices; change it if you keep the shipping fee, for example.")} htmlFor="r-refund">
+            <TextInput id="r-refund" ltr inputMode="decimal" value={ret.refund} onChange={(v) => setRet({ ...ret, refund: v.replace(/[^\d.]/g, ""), refundTouched: true, err: "" })} />
+          </Field>
+          {ret.err && <p role="alert" className="m-0 text-sm font-semibold text-sale">{ret.err}</p>}
+        </div>}
       </Modal>
 
       <Modal open={!!bill} onClose={() => setBill(null)} width={880} busy={downloading} title={tr(`فاتورة طلب #${bill?.order_number ?? ""}`, `Invoice for order #${bill?.order_number ?? ""}`)} footer={<>

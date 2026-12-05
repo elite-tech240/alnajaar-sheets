@@ -11,6 +11,7 @@ import { useAdmin } from "@/components/admin/AdminShell";
 import { ORDER_SOURCES, SOURCE_NAME, SOURCE_TONE, SourceMark } from "@/components/admin/OrderSource";
 import { btn, Card, Chips, PageHead, Skeleton } from "@/components/admin/ui";
 import { change, FOREVER, kpis, series, topProducts, windows, type OrderWithItems, type Period } from "@/components/admin/stats";
+import { net, counts } from "@/lib/pricing";
 
 type LowRow = { id: string; size_ar: string; size_en: string; color_ar: string; color_en: string; stock: number; products: { name_ar: string; name_en: string } | null };
 
@@ -44,10 +45,10 @@ export default function Dashboard() {
     const prev = kpis(orders, prevStart, start);
     const late = orders.filter((o) => o.status === "new" && loadedAt - new Date(o.created_at).getTime() > 86400_000).length;
     const unshipped = orders.filter((o) => o.status === "new" || o.status === "packed").length;
-    const live = now.list.filter((o) => o.status !== "cancelled");
+    const live = now.list.filter((o) => counts(o));
     const bySource = ORDER_SOURCES.map((k) => {
       const os = live.filter((o) => (o.source ?? "website") === k);
-      return { k, count: os.length, sales: os.reduce((a, o) => a + Number(o.total), 0) };
+      return { k, count: os.length, sales: os.reduce((a, o) => a + net(o), 0) };
     }).sort((a, b) => b.count - a.count);
     return { now, prev, late, unshipped, chart: series(now.list, p, lang), top: topProducts(now.list, 4), bySource, liveCount: live.length };
   }, [orders, p, lang, loadedAt]);

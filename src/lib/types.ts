@@ -60,7 +60,7 @@ export type Zone = {
   is_active: boolean;
 };
 
-export type OrderStatus = "new" | "packed" | "shipped" | "delivered" | "cancelled";
+export type OrderStatus = "new" | "packed" | "shipped" | "delivered" | "cancelled" | "returned";
 export type PaymentStatus = "pending" | "paid" | "refunded";
 
 export type OrderItem = {
@@ -73,6 +73,7 @@ export type OrderItem = {
   unit_price: number;
   qty: number;
   line_total: number;
+  returned_qty?: number;
 };
 
 export type Order = {
@@ -95,6 +96,9 @@ export type Order = {
   discount?: number;
   coupon_code?: string | null;
   cancel_reason?: string | null;
+  refund_amount?: number;
+  return_reason?: string | null;
+  returned_at?: string | null;
   source?: "website" | "facebook" | "instagram" | "tiktok" | "whatsapp" | "phone";
   created_at: string;
   order_items?: OrderItem[];

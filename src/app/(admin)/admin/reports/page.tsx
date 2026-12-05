@@ -11,8 +11,8 @@ import { useAdmin } from "@/components/admin/AdminShell";
 import { btn, Card, Chips, Empty, PageHead, Skeleton, statusLabel, useToast } from "@/components/admin/ui";
 import { SOURCE_NAME, SourceMark } from "@/components/admin/OrderSource";
 import {
-  byGov, bySource, change, customers, daily, heat, ops, productStats, promos, runout, stale, summary, type RLog, type ROrder, type RProduct, type RVariant,
-} from "@/components/admin/reportData";
+  byGov, bySource, change, customers, daily, heat, ops, productStats, promos, runout, stale, summary, type RLog, type ROrder, type RProduct, type RVariant, returns } from "@/components/admin/reportData";
+import { net, counts } from "@/lib/pricing";
 
 type Period = "today" | "7" | "30" | "90" | "365" | "custom";
 const DAY = 86_400_000;
@@ -51,7 +51,7 @@ export default function Reports() {
   useEffect(() => {
     const sb = browserClient();
     void Promise.all([
-      sb.from("orders").select("*, order_items(product_id,variant_id,name_ar,name_en,variant_label,qty,line_total)").order("created_at", { ascending: false }).limit(5000),
+      sb.from("orders").select("*, order_items(product_id,variant_id,name_ar,name_en,variant_label,qty,line_total,returned_qty)").order("created_at", { ascending: false }).limit(5000),
       sb.from("variants").select("id,stock,size_ar,size_en,color_ar,color_en,product_id,products(name_ar,name_en,is_active)").order("stock").limit(400),
       sb.from("products").select("id,name_ar,name_en,is_active,created_at"),
       sb.from("product_costs").select("product_id,cost"),
@@ -77,18 +77,18 @@ export default function Reports() {
     const { orders, costs } = data;
     const cur = summary(orders, win.from, win.to, costs);
     const prev = summary(orders, win.prevFrom, win.from, costs);
-    const live = (os: ROrder[]) => os.filter((o) => o.status !== "cancelled");
+    const live = (os: ROrder[]) => os.filter((o) => counts(o));
     return {
       cur, prev,
       spark: {
-        sales: daily(orders, win.from, win.to, (os) => live(os).reduce((a, o) => a + Number(o.total), 0)),
+        sales: daily(orders, win.from, win.to, (os) => live(os).reduce((a, o) => a + net(o), 0)),
         orders: daily(orders, win.from, win.to, (os) => os.length),
         profit: daily(orders, win.from, win.to, (os) => summary(os, new Date(0), new Date(8.64e15), costs).profit),
-        aov: daily(orders, win.from, win.to, (os) => { const l = live(os); return l.length ? l.reduce((a, o) => a + Number(o.total), 0) / l.length : 0; }),
+        aov: daily(orders, win.from, win.to, (os) => { const l = live(os); return l.length ? l.reduce((a, o) => a + net(o), 0) / l.length : 0; }),
       },
       src: bySource(cur.ok), gov: byGov(cur.ok), heat: heat(cur.list),
       prod: productStats(cur.ok), runout: runout(data.variants, orders, win.now), stale: stale(data.products, orders, win.now),
-      ops: ops(cur.list, data.logs), cust: customers(orders, win.from, win.to, win.now), promo: promos(cur.ok),
+      ops: ops(cur.list, data.logs), cust: customers(orders, win.from, win.to, win.now), promo: promos(cur.ok), ret: returns(cur.list),
     };
   }, [data, win]);
 
@@ -138,7 +138,7 @@ export default function Reports() {
         [tr("متوسط الطلب", "Average order"), Math.round(r.cur.aov), Math.round(r.prev.aov)], [tr("الخصومات", "Discounts"), r.cur.discounts, r.prev.discounts], [tr("الشحن", "Delivery"), r.cur.shipping, r.prev.shipping],
       ]);
       add(tr("الطلبات", "Orders"), ["#", tr("التاريخ", "Date"), tr("العميل", "Customer"), tr("الموبايل", "Mobile"), tr("المحافظة", "Governorate"), tr("المنصة", "Platform"), tr("الحالة", "Status"), tr("الخصم", "Discount"), tr("الشحن", "Delivery"), tr("الإجمالي", "Total")],
-        r.cur.list.map((o) => [o.order_number, new Date(o.created_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB"), o.customer_name, o.phone, o.governorate, SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1], statusLabel(o.status, tr), Number(o.discount ?? 0), Number(o.shipping), Number(o.total)]));
+        r.cur.list.map((o) => [o.order_number, new Date(o.created_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB"), o.customer_name, o.phone, o.governorate, SOURCE_NAME[o.source ?? "website"][lang === "ar" ? 0 : 1], statusLabel(o.status, tr), Number(o.discount ?? 0), Number(o.shipping), net(o)]));
       add(tr("المنتجات", "Products"), [tr("المنتج", "Product"), tr("القطع", "Pieces"), tr("المبيعات", "Sales")], [...r.prod.all].sort((a, b) => b.qty - a.qty).map((x) => [lang === "ar" ? x.name_ar : x.name_en, x.qty, x.sales]));
       add(tr("المنصات", "Platforms"), [tr("المنصة", "Platform"), tr("الطلبات", "Orders"), tr("المبيعات", "Sales"), tr("متوسط الطلب", "Average order")], r.src.map((x) => [SOURCE_NAME[x.k][lang === "ar" ? 0 : 1], x.n, x.sales, Math.round(x.aov)]));
       add(tr("المحافظات", "Governorates"), [tr("المحافظة", "Governorate"), tr("الطلبات", "Orders"), tr("المبيعات", "Sales"), tr("الشحن", "Delivery")], r.gov.map((x) => [x.g, x.n, x.sales, x.ship]));
@@ -287,6 +287,18 @@ export default function Reports() {
               <Card>
                 <h3 className="m-0 mb-4 text-base font-bold">{tr("أسباب الإلغاء", "Cancellation reasons")}</h3>
                 {r.ops.reasons.length ? <ul className="m-0 flex list-none flex-col gap-3 p-0">{r.ops.reasons.slice(0, 6).map(([k, n]) => <li key={k} className="flex flex-col gap-1.5"><span className="flex justify-between gap-2 text-sm"><span>{k}</span><b>{fmtN(n)}</b></span><Bar v={n} max={r.ops.reasons[0][1]} color="#B4462B" /></li>)}</ul> : <p className="m-0 text-sm text-muted">{tr("مفيش إلغاء في الفترة دي.", "No cancellations in this period.")}</p>}
+              </Card>
+              <Card>
+                <h3 className="m-0 mb-4 text-base font-bold">{tr("المرتجعات", "Returns")}</h3>
+                <dl className="m-0 grid grid-cols-3 gap-3">
+                  <div className="rounded-xl bg-soft p-3.5"><dt className="text-sm text-muted">{tr("طلبات رجعت", "Orders")}</dt><dd className="m-0 text-2xl font-bold">{fmtN(r.ret.n)}</dd><span className="text-xs text-muted">{tr(`${fmtN(r.ret.pieces)} قطعة`, `${fmtN(r.ret.pieces)} pieces`)}</span></div>
+                  <div className="rounded-xl bg-soft p-3.5"><dt className="text-sm text-muted">{tr("اترد للعملاء", "Refunded")}</dt><dd className="m-0 text-2xl font-bold text-[#5B2A9D]">{money(r.ret.refunded)}</dd></div>
+                  <div className="rounded-xl bg-soft p-3.5"><dt className="text-sm text-muted">{tr("نسبة المرتجع", "Return rate")}</dt><dd className="m-0 text-2xl font-bold">{pct(r.ret.rate)}</dd><span className="text-xs text-muted">{tr("من اللي اتسلّم", "of delivered")}</span></div>
+                </dl>
+                {r.ret.n ? <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div><h4 className="m-0 mb-2 text-sm font-bold">{tr("الأسباب", "Reasons")}</h4><ul className="m-0 flex list-none flex-col gap-2.5 p-0">{r.ret.reasons.slice(0, 5).map(([k, n]) => <li key={k} className="flex flex-col gap-1.5"><span className="flex justify-between gap-2 text-sm"><span>{k}</span><b>{fmtN(n)}</b></span><Bar v={n} max={r.ret.reasons[0][1]} color="#5B2A9D" /></li>)}</ul></div>
+                  <div><h4 className="m-0 mb-2 text-sm font-bold">{tr("أكتر منتجات بترجع", "Most returned")}</h4><ul className="m-0 flex list-none flex-col gap-2 p-0">{r.ret.products.map((p) => <li key={p.name_en} className="flex justify-between gap-2 text-sm"><span className="truncate">{lang === "ar" ? p.name_ar : p.name_en}</span><b>×{fmtN(p.qty)}</b></li>)}</ul></div>
+                </div> : <p className="m-0 mt-4 text-sm text-muted">{tr("مفيش مرتجعات في الفترة دي.", "No returns in this period.")}</p>}
               </Card>
               <Card>
                 <h3 className="m-0 mb-4 text-base font-bold">{tr("سرعة التنفيذ", "Speed")}</h3>

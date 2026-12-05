@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/i18n";
 import type { Customer, Order } from "@/lib/types";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { Badge, btn, Card, downloadCsv, Empty, Field, FilterBar, fmtDate, isMissingTable, Modal, PageHead, Pager, rowProps, SearchBox, SetupNotice, Skeleton, statusLabel, statusTone, Switch, Tabs, TextInput, usePaged, useToast } from "@/components/admin/ui";
+import { net, counts as isSale } from "@/lib/pricing";
 
 type Row = { phone: string; name: string; governorate: string; orders: Order[]; spent: number; last: string | null; info: Customer | null };
 const PHONE_RE = /^01[0125][0-9]{8}$/;
@@ -43,7 +44,7 @@ export default function Customers() {
     for (const o of orders ?? []) {
       const r = m.get(o.phone) ?? { phone: o.phone, name: o.customer_name, governorate: o.governorate, orders: [], spent: 0, last: o.created_at, info: null };
       r.orders.push(o);
-      if (o.status !== "cancelled") r.spent += Number(o.total);
+      if (isSale(o)) r.spent += net(o);
       m.set(o.phone, r);
     }
     for (const c of info) {
@@ -159,7 +160,7 @@ export default function Customers() {
                 <h3 className="m-0 mb-2 text-[15px] font-bold">{tr("الطلبات", "Orders")}</h3>
                 <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line p-0">
                   {view.orders.slice(0, 8).map((o) => (
-                    <li key={o.id}><Link href={`/admin/orders?id=${o.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-soft"><b>#{o.order_number}</b><span className="text-muted">{fmtDate(o.created_at, lang, false)}</span><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge><span className="font-semibold">{formatPrice(Number(o.total), lang)}</span></Link></li>
+                    <li key={o.id}><Link href={`/admin/orders?id=${o.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-soft"><b>#{o.order_number}</b><span className="text-muted">{fmtDate(o.created_at, lang, false)}</span><Badge className={statusTone[o.status]}>{statusLabel(o.status, tr)}</Badge><span className="font-semibold">{formatPrice(net(o), lang)}</span></Link></li>
                   ))}
                 </ul>
               </div>

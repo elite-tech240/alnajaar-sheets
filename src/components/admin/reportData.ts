@@ -1,21 +1,22 @@
 import type { Order, OrderStatus } from "@/lib/types";
 import type { OrderSource } from "./OrderSource";
+import { net, counts } from "@/lib/pricing";
 
-export type RItem = { product_id: string | null; variant_id: string | null; name_ar: string; name_en: string; variant_label: string | null; qty: number; line_total: number };
+export type RItem = { product_id: string | null; variant_id: string | null; name_ar: string; name_en: string; variant_label: string | null; qty: number; line_total: number; returned_qty?: number };
 export type ROrder = Order & { order_items?: RItem[]; confirmed_at?: string | null; source?: OrderSource };
 export type RVariant = { id: string; stock: number; size_ar: string; size_en: string; color_ar: string; color_en: string; product_id: string; products: { name_ar: string; name_en: string; is_active: boolean } | null };
 export type RProduct = { id: string; name_ar: string; name_en: string; is_active: boolean; created_at: string };
 export type RLog = { entity_id: string | null; created_at: string; changes: { status?: [OrderStatus, OrderStatus] } | null };
 
 const DAY = 86_400_000;
-const live = (o: ROrder) => o.status !== "cancelled";
+const live = (o: ROrder) => counts(o);
 const inRange = (iso: string, from: Date, to: Date) => { const t = new Date(iso).getTime(); return t >= from.getTime() && t < to.getTime(); };
 
 /** Money and count totals for a window; profit only counts items whose product has a cost. */
 export function summary(orders: ROrder[], from: Date, to: Date, costs: Map<string, number>) {
   const list = orders.filter((o) => inRange(o.created_at, from, to));
   const ok = list.filter(live);
-  const sales = ok.reduce((a, o) => a + Number(o.total), 0);
+  const sales = ok.reduce((a, o) => a + net(o), 0);
   let profit = 0, costed = 0, uncosted = 0;
   for (const o of ok) {
     let orderProfit = -Number(o.discount ?? 0);
@@ -44,13 +45,13 @@ export function daily(orders: ROrder[], from: Date, to: Date, pick: (os: ROrder[
 
 export function bySource(ok: ROrder[]) {
   const m = new Map<OrderSource, { n: number; sales: number }>();
-  for (const o of ok) { const k = o.source ?? "website"; const r = m.get(k) ?? { n: 0, sales: 0 }; r.n++; r.sales += Number(o.total); m.set(k, r); }
+  for (const o of ok) { const k = o.source ?? "website"; const r = m.get(k) ?? { n: 0, sales: 0 }; r.n++; r.sales += net(o); m.set(k, r); }
   return [...m.entries()].map(([k, v]) => ({ k, ...v, aov: v.n ? v.sales / v.n : 0 })).sort((a, b) => b.sales - a.sales);
 }
 
 export function byGov(ok: ROrder[]) {
   const m = new Map<string, { n: number; sales: number; ship: number }>();
-  for (const o of ok) { const r = m.get(o.governorate) ?? { n: 0, sales: 0, ship: 0 }; r.n++; r.sales += Number(o.total); r.ship += Number(o.shipping); m.set(o.governorate, r); }
+  for (const o of ok) { const r = m.get(o.governorate) ?? { n: 0, sales: 0, ship: 0 }; r.n++; r.sales += net(o); r.ship += Number(o.shipping); m.set(o.governorate, r); }
   return [...m.entries()].map(([g, v]) => ({ g, ...v })).sort((a, b) => b.n - a.n);
 }
 
@@ -67,7 +68,7 @@ export function productStats(ok: ROrder[]) {
   for (const o of ok) for (const i of o.order_items ?? []) {
     const k = i.product_id ?? i.name_en;
     const r = m.get(k) ?? { id: k, name_ar: i.name_ar, name_en: i.name_en, qty: 0, sales: 0 };
-    r.qty += i.qty; r.sales += Number(i.line_total); m.set(k, r);
+    r.qty += i.qty - (i.returned_qty ?? 0); r.sales += Number(i.line_total); m.set(k, r);
     const [size, color] = (i.variant_label ?? "").split(" · ");
     if (size) sizes.set(size, (sizes.get(size) ?? 0) + i.qty);
     if (color) colors.set(color, (colors.get(color) ?? 0) + i.qty);
@@ -130,7 +131,7 @@ export function customers(all: ROrder[], from: Date, to: Date, now: Date) {
   for (const o of all) {
     const t = new Date(o.created_at).getTime();
     const r = per.get(o.phone) ?? { phone: o.phone, name: o.customer_name, gov: o.governorate, n: 0, spent: 0, first: t, last: t };
-    if (live(o)) { r.n++; r.spent += Number(o.total); }
+    if (live(o)) { r.n++; r.spent += net(o); }
     r.first = Math.min(r.first, t); r.last = Math.max(r.last, t);
     per.set(o.phone, r);
   }
@@ -153,9 +154,31 @@ export function promos(ok: ROrder[]) {
     if (!Number(o.discount)) continue;
     const k = o.coupon_code ?? "";
     const r = m.get(k) ?? { code: k, uses: 0, sales: 0, discount: 0 };
-    r.uses++; r.sales += Number(o.total); r.discount += Number(o.discount); m.set(k, r);
+    r.uses++; r.sales += net(o); r.discount += Number(o.discount); m.set(k, r);
   }
   return [...m.values()].sort((a, b) => b.sales - a.sales);
 }
 
 export const change = (now: number, before: number) => (before ? (now - before) / Math.abs(before) : now ? 1 : 0);
+
+/** Returns in a window: how many orders had items come back, money refunded, rate against delivered orders, reasons and most-returned products. */
+export function returns(list: ROrder[]) {
+  const hit = list.filter((o) => o.status === "returned" || (o.order_items ?? []).some((i) => (i.returned_qty ?? 0) > 0));
+  const delivered = list.filter((o) => o.status === "delivered" || o.status === "returned").length;
+  const reasons = new Map<string, number>();
+  hit.forEach((o) => { const r = o.return_reason?.trim() || "—"; reasons.set(r, (reasons.get(r) ?? 0) + 1); });
+  const prod = new Map<string, { name_ar: string; name_en: string; qty: number }>();
+  let pieces = 0;
+  for (const o of hit) for (const i of o.order_items ?? []) {
+    const q = i.returned_qty ?? 0; if (!q) continue;
+    pieces += q;
+    const k = i.product_id ?? i.name_en; const r = prod.get(k) ?? { name_ar: i.name_ar, name_en: i.name_en, qty: 0 }; r.qty += q; prod.set(k, r);
+  }
+  return {
+    n: hit.length, full: hit.filter((o) => o.status === "returned").length, pieces,
+    refunded: hit.reduce((a, o) => a + Number(o.refund_amount ?? 0), 0),
+    rate: delivered ? hit.length / delivered : 0,
+    reasons: [...reasons.entries()].sort((a, b) => b[1] - a[1]),
+    products: [...prod.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
+  };
+}

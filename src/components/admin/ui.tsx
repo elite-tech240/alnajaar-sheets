@@ -16,15 +16,16 @@ export const btn = {
 export const inputCls =
   "h-[46px] w-full min-w-0 rounded-xl border-[1.5px] border-line-2 bg-white px-3.5 text-[15px] text-text placeholder:text-[#8A8A8A] focus:border-ink focus:outline-none aria-invalid:border-sale";
 
-export const STATUSES: OrderStatus[] = ["new", "packed", "shipped", "delivered", "cancelled"];
+export const STATUSES: OrderStatus[] = ["new", "packed", "shipped", "delivered", "returned", "cancelled"];
 export const statusLabel = (s: OrderStatus, tr: (a: string, e: string) => string) =>
-  ({ new: tr("جديد", "New"), packed: tr("اتجهّز", "Packed"), shipped: tr("اتشحن", "Shipped"), delivered: tr("اتسلّم", "Delivered"), cancelled: tr("ملغي", "Cancelled") })[s];
+  ({ new: tr("جديد", "New"), packed: tr("اتجهّز", "Packed"), shipped: tr("اتشحن", "Shipped"), delivered: tr("اتسلّم", "Delivered"), cancelled: tr("ملغي", "Cancelled"), returned: tr("مرتجع", "Returned") })[s];
 export const statusTone: Record<OrderStatus, string> = {
   new: "bg-[#E4ECFA] text-[#20408F]",
   packed: "bg-[#FBEFD5] text-[#7A5300]",
   shipped: "bg-[#EFEBE2] text-[#3A4450]",
   delivered: "bg-ok-bg text-ok",
   cancelled: "bg-[#F8E3DD] text-[#8E3420]",
+  returned: "bg-[#EDE4F5] text-[#5B2A9D]",
 };
 
 export function fmtDate(iso: string, lang: "ar" | "en", withTime = true) {
