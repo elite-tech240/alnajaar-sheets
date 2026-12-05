@@ -40,7 +40,7 @@ export type StoreInfo = {
 };
 
 /** WhatsApp message templates. {name}, {order} … are filled in from the order when the message is sent. */
-export type MessageKey = "confirm" | "edited" | "receipt";
+export type MessageKey = "confirm" | "edited" | "receipt" | "shipped" | "thanks";
 export type Messages = Record<MessageKey, L2>;
 
 export type OfferKind = "free_ship" | "qty" | "amount" | "sitewide";
@@ -126,6 +126,14 @@ export const DEFAULT_STORE: StoreInfo = {
       en: "Hi {name} 👋\nYour order #{order} from {store} has been updated. Here are the new details:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\n{deposit}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
     },
     receipt: { ar: "إيصال تحويل طلب رقم {order}", en: "Transfer receipt for order {order}" },
+    shipped: {
+      ar: "أهلاً {name} 👋\nطلبك رقم #{order} من {store} اتشحن 🚚 وهيوصلك قريب.\n\nالمطلوب عند الاستلام: {due}\nتتبّع الطلب من هنا: {track}",
+      en: "Hi {name} 👋\nYour order #{order} from {store} is on its way 🚚\n\nDue on delivery: {due}\nTrack it here: {track}",
+    },
+    thanks: {
+      ar: "أهلاً {name} 💛\nطلبك #{order} وصلك؟ نتمنى يكون عجبك!\nرأيك بيفرق معانا جداً، وتقدر تقيّم المنتج من هنا في دقيقة:\n{review}\n\nشكراً إنك اخترت {store} 🙏",
+      en: "Hi {name} 💛\nDid order #{order} arrive? We hope you love it!\nYour opinion means a lot — you can review it here in a minute:\n{review}\n\nThank you for choosing {store} 🙏",
+    },
   },
 };
 

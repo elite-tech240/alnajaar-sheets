@@ -1,10 +1,11 @@
 "use client";
 
 import { depositFor } from "@/lib/settings";
+import { forgetCustomer, loadCustomer, saveCustomer, type SavedCustomer } from "@/lib/savedCustomer";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { BanknotesIcon, CheckIcon, DevicePhoneMobileIcon, DocumentDuplicateIcon, GiftIcon, LockClosedIcon, ShoppingBagIcon, BuildingLibraryIcon } from "@heroicons/react/24/outline";
 import type { Lang, Zone } from "@/lib/types";
 import type { AutoOffers, PaymentKind, PaymentMethod, StoreInfo } from "@/lib/settings";
@@ -33,6 +34,15 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
   const router = useRouter();
   const cart = useCart();
   const [zoneId, setZoneId] = useState(zones[0]?.id ?? "");
+  const [saved, setSaved] = useState<SavedCustomer | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  useEffect(() => {
+    const c = loadCustomer();
+    if (!c) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this device's storage
+    setSaved(c);
+    if (zones.some((z) => z.id === c.zoneId)) setZoneId(c.zoneId);
+  }, [zones]);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [serverErr, setServerErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +104,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
       return;
     }
     const num = (res.data as { order_number: number }).order_number;
+    saveCustomer({ name: get("name"), phone: normPhone(get("phone")), zoneId, area: get("area"), address: get("address") });
     cart.clear();
     const dep = Number((res.data as { deposit?: number }).deposit ?? 0);
     router.push(`/${lang}/order/${num}${pay.kind !== "cod" ? `?pay=${pay.id}` : dep > 0 ? `?dep=${dep}` : ""}`);
@@ -111,7 +122,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
   const field = (id: string, label: string, opts: { type?: string; auto?: string; ltr?: boolean; ph?: string; span?: boolean; mode?: "numeric" | "text" } = {}) => (
     <label htmlFor={`co-${id}`} className={`flex flex-col gap-1.5 text-sm font-semibold ${opts.span ? "sm:col-span-2" : ""}`}>
       {label}
-      <input id={`co-${id}`} name={id} type={opts.type ?? "text"} inputMode={opts.mode} autoComplete={opts.auto} dir={opts.ltr ? "ltr" : undefined} placeholder={opts.ph} onBlur={onBlur} onChange={onInput} aria-invalid={!!errs[id]} aria-describedby={errs[id] ? `co-${id}-err` : undefined} className={`${INPUT} ${opts.ltr ? "rtl:text-right" : ""}`} />
+      <input key={`${id}-${formKey}-${saved ? 1 : 0}`} id={`co-${id}`} name={id} defaultValue={saved ? (saved as unknown as Record<string, string>)[id] ?? "" : ""} type={opts.type ?? "text"} inputMode={opts.mode} autoComplete={opts.auto} dir={opts.ltr ? "ltr" : undefined} placeholder={opts.ph} onBlur={onBlur} onChange={onInput} aria-invalid={!!errs[id]} aria-describedby={errs[id] ? `co-${id}-err` : undefined} className={`${INPUT} ${opts.ltr ? "rtl:text-right" : ""}`} />
       {errs[id] && <span id={`co-${id}-err`} className="animate-slide-up text-[13px] font-medium text-sale">{errs[id]}</span>}
     </label>
   );
@@ -128,6 +139,7 @@ export function CheckoutView({ lang, zones, offers, store }: { lang: Lang; zones
         <div className="flex min-w-0 flex-col gap-5">
           <fieldset className={card}>
             <legend className={legend}>{t("بياناتك", "Your details")}</legend>
+            {saved && <p className="m-0 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-soft px-3.5 py-2.5 text-sm"><span>{t(`أهلاً ${saved.name.split(" ")[0]}، بياناتك من آخر طلب جاهزة.`, `Welcome back, ${saved.name.split(" ")[0]}. Your details from last time are filled in.`)}</span><button type="button" onClick={() => { forgetCustomer(); setSaved(null); setFormKey((k) => k + 1); }} className="min-h-9 font-semibold underline underline-offset-2">{t("مش انت؟ امسح البيانات", "Not you? Clear details")}</button></p>}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {field("name", t("الاسم بالكامل", "Full name"), { auto: "name" })}
               {field("phone", t("رقم الموبايل", "Mobile number"), { type: "tel", auto: "tel", ltr: true, ph: "01X XXXX XXXX", mode: "numeric" })}

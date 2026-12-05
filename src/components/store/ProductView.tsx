@@ -1,8 +1,9 @@
 "use client";
 
+import { loadCustomer } from "@/lib/savedCustomer";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowUturnLeftIcon, BanknotesIcon, CheckIcon, HeartIcon, MinusIcon, PlusIcon, TruckIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -246,6 +247,16 @@ export function ReviewForm({ lang, productId }: { lang: Lang; productId: string 
   const [rating, setRating] = useState(0);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [pre, setPre] = useState({ order: "", phone: "" });
+  // arriving from the thank-you WhatsApp message: ?review=<order number> opens the form, filled in
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("review");
+    if (!q || !/^\d{1,10}$/.test(q)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
+    setPre({ order: q, phone: loadCustomer()?.phone ?? "" });
+    setOpen(true);
+    setTimeout(() => document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+  }, []);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -280,7 +291,7 @@ export function ReviewForm({ lang, productId }: { lang: Lang; productId: string 
   if (!open) return <button type="button" onClick={() => setOpen(true)} className={BTN_S}>{t("اشتريت المنتج ده؟ اكتب تقييم", "Bought this? Write a review")}</button>;
   if (state === "done") return <p role="status" className="m-0 rounded-xl bg-ok-bg px-5 py-4 font-semibold text-ok">{t("شكراً! تقييمك هيظهر بعد المراجعة.", "Thank you! Your review will appear after it's checked.")}</p>;
   return (
-    <form onSubmit={submit} noValidate className="flex w-full max-w-[560px] flex-col gap-4 rounded-2xl border border-line p-5">
+    <form id="review-form" onSubmit={submit} noValidate className="flex w-full max-w-[560px] flex-col gap-4 rounded-2xl border border-line p-5">
       <fieldset className="m-0 border-0 p-0" aria-describedby={errs.rating ? "rv-r" : undefined}>
         <legend className="mb-2 text-[15px] font-semibold">{t("تقييمك", "Your rating")}</legend>
         <div className="flex gap-1">
@@ -294,8 +305,8 @@ export function ReviewForm({ lang, productId }: { lang: Lang; productId: string 
       </fieldset>
       <p className="m-0 text-sm text-muted">{t("التقييم للي اشترى المنتج بس. اكتب رقم الطلب والموبايل اللي طلبت بيه.", "Reviews are for customers who bought this product. Enter your order number and the mobile you ordered with.")}</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("رقم الطلب", "Order number")}<input name="order" inputMode="numeric" placeholder="1048" dir="ltr" aria-invalid={!!errs.order} className={INPUT} />{errs.order && <span className="text-sale">{errs.order}</span>}</label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("الموبايل", "Mobile")}<input name="phone" type="tel" inputMode="numeric" autoComplete="tel" placeholder="01X XXXX XXXX" dir="ltr" aria-invalid={!!errs.phone} className={INPUT} />{errs.phone && <span className="text-sale">{errs.phone}</span>}</label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("رقم الطلب", "Order number")}<input name="order" defaultValue={pre.order} inputMode="numeric" placeholder="1048" dir="ltr" aria-invalid={!!errs.order} className={INPUT} />{errs.order && <span className="text-sale">{errs.order}</span>}</label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">{t("الموبايل", "Mobile")}<input name="phone" defaultValue={pre.phone} type="tel" inputMode="numeric" autoComplete="tel" placeholder="01X XXXX XXXX" dir="ltr" aria-invalid={!!errs.phone} className={INPUT} />{errs.phone && <span className="text-sale">{errs.phone}</span>}</label>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm font-medium">{t("الاسم", "Name")}<input name="name" autoComplete="name" aria-invalid={!!errs.name} className={INPUT} />{errs.name && <span className="text-sale">{errs.name}</span>}</label>

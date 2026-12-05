@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowPathIcon, ArrowUturnLeftIcon, ChatBubbleLeftRightIcon, CheckBadgeIcon, PencilIcon, ReceiptPercentIcon, BanknotesIcon, BuildingLibraryIcon, DevicePhoneMobileIcon, EyeIcon, EyeSlashIcon, LockClosedIcon, PencilSquareIcon, PlusIcon, ShieldCheckIcon, TrashIcon, TruckIcon, UserPlusIcon,
+  ArrowPathIcon, ArrowUturnLeftIcon, ChatBubbleLeftRightIcon, CheckBadgeIcon, StarIcon, PencilIcon, ReceiptPercentIcon, BanknotesIcon, BuildingLibraryIcon, DevicePhoneMobileIcon, EyeIcon, EyeSlashIcon, LockClosedIcon, PencilSquareIcon, PlusIcon, ShieldCheckIcon, TrashIcon, TruckIcon, UserPlusIcon,
 } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
@@ -483,12 +483,14 @@ const MSG_VARS: Record<MessageKey, [string, string, string][]> = {
   confirm: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["items", "المنتجات", "Items"], ["discount", "سطر الخصم", "Discount line"], ["shipping", "التوصيل", "Delivery"], ["total", "الإجمالي", "Total"], ["payment", "طريقة الدفع", "Payment"], ["deposit", "سطر العربون", "Deposit line"], ["address", "العنوان", "Address"], ["phone", "الموبايل", "Phone"]],
   edited: [],
   receipt: [["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"]],
+  shipped: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["due", "المطلوب عند الاستلام", "Due on delivery"], ["total", "الإجمالي", "Total"], ["track", "لينك التتبّع", "Tracking link"], ["address", "العنوان", "Address"]],
+  thanks: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["review", "لينك التقييم", "Review link"]],
 };
 MSG_VARS.edited = MSG_VARS.confirm;
 
 const SAMPLE: Record<"ar" | "en", Record<string, string>> = {
-  ar: { name: "منى أحمد", order: "1024", store: "", items: "• طقم مفرش «ليالي» (King · Beige) × 1 — ١٬٨٥٠ ج.م\n• ملاية بالأستك (Queen · White) × 2 — ١٬٣٠٠ ج.م", discount: "الخصم: −٣١٥ ج.م (WELCOME10)", shipping: "مجاني", total: "٢٬٨٣٥ ج.م", payment: "عند الاستلام", deposit: "العربون: ٥٦٧ ج.م — الباقي عند الاستلام: ٢٬٢٦٨ ج.م", address: "١٢ شارع مكرم عبيد، مدينة نصر، القاهرة", phone: "01012345678" },
-  en: { name: "Mona Ahmed", order: "1024", store: "", items: "• “Layali” bedding set (King · Beige) × 1 — EGP 1,850\n• Fitted sheet (Queen · White) × 2 — EGP 1,300", discount: "Discount: −EGP 315 (WELCOME10)", shipping: "Free", total: "EGP 2,835", payment: "Cash on delivery", deposit: "Deposit: EGP 567 — due on delivery: EGP 2,268", address: "12 Makram Ebeid St, Nasr City, Cairo", phone: "01012345678" },
+  ar: { name: "منى أحمد", order: "1024", store: "", items: "• طقم مفرش «ليالي» (King · Beige) × 1 — ١٬٨٥٠ ج.م\n• ملاية بالأستك (Queen · White) × 2 — ١٬٣٠٠ ج.م", discount: "الخصم: −٣١٥ ج.م (WELCOME10)", shipping: "مجاني", total: "٢٬٨٣٥ ج.م", payment: "عند الاستلام", deposit: "العربون: ٥٦٧ ج.م — الباقي عند الاستلام: ٢٬٢٦٨ ج.م", address: "١٢ شارع مكرم عبيد، مدينة نصر، القاهرة", phone: "01012345678", due: "٢٬٢٦٨ ج.م", track: "alnajaar-sheets.vercel.app/ar/account?track=1&order=1024", review: "alnajaar-sheets.vercel.app/ar/p/layali-set?review=1024" },
+  en: { name: "Mona Ahmed", order: "1024", store: "", items: "• “Layali” bedding set (King · Beige) × 1 — EGP 1,850\n• Fitted sheet (Queen · White) × 2 — EGP 1,300", discount: "Discount: −EGP 315 (WELCOME10)", shipping: "Free", total: "EGP 2,835", payment: "Cash on delivery", deposit: "Deposit: EGP 567 — due on delivery: EGP 2,268", address: "12 Makram Ebeid St, Nasr City, Cairo", phone: "01012345678", due: "EGP 2,268", track: "alnajaar-sheets.vercel.app/en/account?track=1&order=1024", review: "alnajaar-sheets.vercel.app/en/p/layali-set?review=1024" },
 };
 
 /** Edit the WhatsApp templates: pick a message and a language, insert {placeholders} at the cursor, see a live preview with a sample order. */
@@ -498,6 +500,8 @@ function MessagesTab({ store, lang, tr, onChange }: { store: StoreInfo; lang: "a
   const list: [MessageKey, typeof CheckBadgeIcon, string, string][] = [
     ["confirm", CheckBadgeIcon, tr("تأكيد الطلب", "Order confirmation"), tr("بتتبعت للعميل من زرار «تأكيد على واتساب» في الطلب", "Sent to the customer from “Confirm on WhatsApp” on an order")],
     ["edited", PencilIcon, tr("تأكيد بعد التعديل", "Confirmation after an edit"), tr("بتتبعت لما الطلب يتعدّل", "Sent when an order has been edited")],
+    ["shipped", TruckIcon, tr("الطلب اتشحن", "Order shipped"), tr("بتتبعت من الأوردر لما يبقى «اتشحن»", "Sent from an order once it's “Shipped”")],
+    ["thanks", StarIcon, tr("شكر + طلب تقييم", "Thank-you + review request"), tr("بتتبعت من الأوردر بعد ما يتسلّم، واللينك بيفتح التقييم جاهز", "Sent from an order once delivered; the link opens the review form filled in")],
     ["receipt", ReceiptPercentIcon, tr("إيصال التحويل", "Transfer receipt"), tr("العميل بيبعتها ليكم بعد التحويل من صفحة تأكيد الطلب", "The customer sends this to you after transferring, from the order confirmation page")],
   ];
   function insert(k: MessageKey, l: "ar" | "en", v: string) {

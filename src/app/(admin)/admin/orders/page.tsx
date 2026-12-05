@@ -8,7 +8,7 @@ import {
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { OrderStatus, Product, Zone } from "@/lib/types";
-import { DEFAULT_STORE, fillMessage, withDefaults, type StoreInfo } from "@/lib/settings";
+import { DEFAULT_STORE, fillMessage, withDefaults, type MessageKey, type StoreInfo } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { Invoice, downloadInvoice, printInvoice, type InvoiceItem, type InvoiceOrder } from "@/components/admin/Invoice";
 import { ORDER_SOURCES, SOURCE_NAME, SourceChip, SourceMark, type OrderSource } from "@/components/admin/OrderSource";
@@ -27,6 +27,7 @@ const REASONS: [string, string][] = [["العميل غيّر رأيه", "Custome
 function orderVars(o: FullOrder, storeName: string) {
   const ar = (o.lang ?? "ar") !== "en";
   const money = (n: number) => formatPrice(n, ar ? "ar" : "en");
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
   return {
     name: o.customer_name, order: String(o.order_number), store: storeName,
     items: (o.order_items ?? []).map((i) => `• ${ar ? i.name_ar : i.name_en} (${i.variant_label}) × ${i.qty} — ${money(Number(i.line_total))}`).join("\n"),
@@ -36,13 +37,19 @@ function orderVars(o: FullOrder, storeName: string) {
     payment: (PAY_LABEL[o.payment_method ?? "cod"] ?? PAY_LABEL.cod)[ar ? 0 : 1],
     address: ar ? `${o.address}، ${o.area}، ${o.governorate}` : `${o.address}, ${o.area}, ${o.governorate}`,
     phone: o.phone,
+    track: `${origin}/${ar ? "ar" : "en"}/account?track=1&order=${o.order_number}`,
+    review: (() => { const slug = (o.order_items ?? []).map((i) => (i as { products?: { slug?: string } | null }).products?.slug).find(Boolean); return slug ? `${origin}/${ar ? "ar" : "en"}/p/${slug}?review=${o.order_number}` : `${origin}/${ar ? "ar" : "en"}`; })(),
+    due: (() => { const d = (o.payment_method ?? "cod") === "cod" ? Number(o.total) - (o.deposit_paid_at ? Number(o.deposit_amount ?? 0) : 0) : 0; return d > 0 ? money(d) : ar ? "مدفوع بالكامل ✅" : "Fully paid ✅"; })(),
     deposit: Number(o.deposit_amount) > 0 ? (ar ? `العربون: ${money(Number(o.deposit_amount))} — الباقي عند الاستلام: ${money(Number(o.total) - Number(o.deposit_amount))}` : `Deposit: ${money(Number(o.deposit_amount))} — due on delivery: ${money(Number(o.total) - Number(o.deposit_amount))}`) : "",
   };
 }
 
 function confirmText(o: FullOrder, edited: boolean, store: StoreInfo) {
+  return messageText(o, edited ? "edited" : "confirm", store);
+}
+function messageText(o: FullOrder, key: MessageKey, store: StoreInfo) {
   const l = (o.lang ?? "ar") === "en" ? "en" : "ar";
-  return fillMessage(store.messages[edited ? "edited" : "confirm"][l], orderVars(o, store.name[l]));
+  return fillMessage(store.messages[key][l], orderVars(o, store.name[l]));
 }
 const waUrl = (phone: string, text: string) => `https://wa.me/2${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 
@@ -72,7 +79,7 @@ function OrdersInner() {
 
   const load = useCallback(async () => {
     const sb = browserClient();
-    const [o, s] = await Promise.all([sb.from("orders").select("*, order_items(*)").order("created_at", { ascending: false }).limit(500), sb.from("store_settings").select("value").eq("key", "store").maybeSingle()]);
+    const [o, s] = await Promise.all([sb.from("orders").select("*, order_items(*, products(slug))").order("created_at", { ascending: false }).limit(500), sb.from("store_settings").select("value").eq("key", "store").maybeSingle()]);
     if (o.error) toast(tr("مقدرناش نحمّل الطلبات.", "Couldn't load orders."), "err");
     setOrders((o.data ?? []) as FullOrder[]);
     setStore(withDefaults("store", (s.data as { value?: unknown } | null)?.value));
@@ -94,7 +101,7 @@ function OrdersInner() {
   async function update(patch: Record<string, unknown>, msg: string, id = sel?.id) {
     if (!id) return false;
     setSaving(true);
-    const { data, error } = await browserClient().from("orders").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("*, order_items(*)").single();
+    const { data, error } = await browserClient().from("orders").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("*, order_items(*, products(slug))").single();
     setSaving(false);
     if (error) { toast(tr("مقدرناش نحفظ التغيير. ممكن المحاولة تاني.", "Couldn't save the change. Please try again."), "err"); return false; }
     setOrders((prev) => prev?.map((o) => (o.id === id ? (data as FullOrder) : o)) ?? null);
@@ -248,6 +255,13 @@ function OrdersInner() {
         <button type="button" onClick={() => update({ payment_status: "paid" }, tr("اتسجّل إن التحويل وصل", "Payment marked as received"))} className={btn.secondary}><CheckIcon className="size-[18px]" />{tr("التحويل وصل", "Transfer received")}</button>
       )}
 
+      {(sel.status === "shipped" || sel.status === "delivered") && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
+          <ChatBubbleOvalLeftIcon className="size-6 flex-none text-wa" />
+          <span className="flex min-w-0 flex-1 flex-col text-sm"><b>{sel.status === "shipped" ? tr("بلّغ العميل إن الطلب اتشحن", "Tell the customer it's shipped") : tr("رسالة شكر + طلب تقييم", "Thank-you + review request")}</b><span className="text-muted">{sel.status === "shipped" ? tr("فيها لينك التتبّع والمبلغ المطلوب عند الاستلام", "Includes the tracking link and the amount due") : tr("فيها لينك يفتح صفحة التقييم جاهزة برقم الطلب", "Includes a link that opens the review form filled in")}</span></span>
+          <button type="button" onClick={() => window.open(waUrl(sel.phone, messageText(sel, sel.status === "shipped" ? "shipped" : "thanks", store)), "_blank", "noopener")} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-wa px-4 text-sm font-semibold text-white"><ChatBubbleOvalLeftIcon className="size-[18px]" />{tr("إرسال على واتساب", "Send on WhatsApp")}</button>
+        </div>
+      )}
       {anyReturned && (
         <p className="m-0 rounded-xl bg-[#EDE4F5] p-3 text-sm text-[#5B2A9D]"><b>{sel.status === "returned" ? tr("مرتجع بالكامل", "Fully returned") : tr("مرتجع جزئي", "Partly returned")}</b>{sel.return_reason ? ` — ${sel.return_reason}` : ""}{sel.returned_at ? <span className="block text-xs opacity-80">{fmtDate(sel.returned_at, lang)}</span> : null}</p>
       )}
