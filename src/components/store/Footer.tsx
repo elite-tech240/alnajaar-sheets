@@ -53,7 +53,7 @@ export function Footer({ lang, cats, store }: { lang: Lang; cats: { slug: string
         <div className="border-t border-[#25313B]">
           <div className={`${WRAP} flex flex-wrap justify-between gap-3 py-5 text-[13px]`}>
             <span>© {new Date().getFullYear()} Alnajaar Sheets</span>
-            <span>Powered by <a href="https://elitetechegy.com" target="_blank" rel="noreferrer" dir="ltr" className="font-semibold text-gold-light hover:text-white">elitetechegy.com</a></span>
+            <span dir="ltr">Powered by <a href="https://elitetechegy.com" target="_blank" rel="noreferrer" className="font-semibold text-gold-light hover:text-white">elitetechegy.com</a></span>
           </div>
         </div>
       </footer>
