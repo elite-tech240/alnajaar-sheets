@@ -10,13 +10,36 @@ export function publicClient(): SupabaseClient {
 }
 
 let browser: SupabaseClient | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** After any successful write by a signed-in admin, ask the server to refresh the store pages (debounced). */
+function refreshStore() {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const { data } = await browserClient().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    fetch("/api/revalidate", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+  }, 800);
+}
+
+const watchedFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  const method = (init?.method || "GET").toUpperCase();
+  const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const write = method !== "GET" && method !== "HEAD" && !u.includes("/auth/v1/");
+  if (write && res.ok && typeof window !== "undefined" && location.pathname.startsWith("/admin")) refreshStore();
+  return res;
+};
 
 /** Browser client: keeps the admin session in localStorage. With NEXT_PUBLIC_DEMO_DATA=1 it is an offline stand-in. */
 export function browserClient(): SupabaseClient {
   if (!browser) {
     if (process.env.NEXT_PUBLIC_DEMO_DATA === "1") {
       browser = demoClient() as unknown as SupabaseClient;
-    } else browser = createClient(url, key);
+    } else {
+      browser = createClient(url, key, { global: { fetch: watchedFetch } });
+    }
   }
   return browser;
 }
