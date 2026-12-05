@@ -71,7 +71,7 @@ function OrdersInner() {
   const [restock, setRestock] = useState(true);
   const [ret, setRet] = useState<null | { lines: Record<string, { qty: number; restock: boolean }>; reason: string; refund: string; refundTouched: boolean; err: string }>(null);
   const [form, setForm] = useState<null | { mode: "new" } | { mode: "edit"; order: FullOrder }>(params.get("new") === "1" ? { mode: "new" } : null);
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetail] = useState(!!params.get("id"));
   const [back, setBack] = useState<OrderStatus | null>(null);
   const [bill, setBill] = useState<FullOrder | null>(null);
   const [resend, setResend] = useState<FullOrder | null>(null);
@@ -201,10 +201,10 @@ function OrdersInner() {
   const anyReturned = !!sel && (sel.order_items ?? []).some((i) => (i.returned_qty ?? 0) > 0);
 
   const detail = sel && (
-    <Card className="flex flex-col gap-4 lg:max-h-[calc(100dvh-120px)] lg:overflow-y-auto">
+    <Card className="flex flex-col gap-4 !rounded-none sm:!rounded-2xl">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col"><h2 className="m-0 text-xl font-bold">{tr(`طلب #${sel.order_number}`, `Order #${sel.order_number}`)}</h2><span className="mt-1 mb-0.5"><SourceChip s={sel.source ?? "website"} lang={lang} /></span><span className="text-sm text-muted">{fmtDate(sel.created_at, lang)} · {tr(`${(sel.order_items ?? []).length} منتج`, `${(sel.order_items ?? []).length} items`)}{sel.edited_at ? tr(" · اتعدّل", " · edited") : ""}</span></div>
-        <div className="flex items-center gap-2"><Badge className={statusTone[sel.status]}>{statusLabel(sel.status, tr)}</Badge><button type="button" onClick={() => setMobileDetail(false)} aria-label={tr("إغلاق التفاصيل", "Close details")} className={`${btn.icon} lg:hidden`}><XMarkIcon className="size-5" /></button></div>
+        <div className="flex items-center gap-2"><Badge className={statusTone[sel.status]}>{statusLabel(sel.status, tr)}</Badge><button type="button" onClick={() => setMobileDetail(false)} aria-label={tr("إغلاق التفاصيل", "Close details")} className={btn.icon}><XMarkIcon className="size-5" /></button></div>
       </div>
 
       {sel.status !== "cancelled" && sel.status !== "returned" && (
@@ -237,7 +237,7 @@ function OrdersInner() {
         <div className="flex justify-between"><dt>{tr("المجموع", "Subtotal")}</dt><dd className="m-0">{formatPrice(Number(sel.subtotal), lang)}</dd></div>
         {!!Number(sel.discount) && <div className="flex justify-between text-ok"><dt>{tr("الخصم", "Discount")}{sel.coupon_code ? ` (${sel.coupon_code})` : ""}</dt><dd className="m-0">−{formatPrice(Number(sel.discount), lang)}</dd></div>}
         <div className="flex justify-between"><dt>{tr("التوصيل", "Delivery")}</dt><dd className="m-0">{Number(sel.shipping) ? formatPrice(Number(sel.shipping), lang) : tr("مجاني", "Free")}</dd></div>
-        <div className="flex justify-between"><dt>{tr("الدفع", "Payment")}</dt><dd className="m-0 flex items-center gap-2">{(PAY_LABEL[sel.payment_method ?? "cod"] ?? PAY_LABEL.cod)[lang === "ar" ? 0 : 1]}<Badge className={sel.payment_status === "paid" ? "bg-ok-bg text-ok" : "bg-[#FBEFD5] text-[#7A5300]"}>{sel.payment_status === "paid" ? tr("اتدفع", "Paid") : tr("لسه", "Unpaid")}</Badge></dd></div>
+        <div className="flex justify-between"><dt>{tr("الدفع", "Payment")}</dt><dd className="m-0 flex items-center gap-2">{(PAY_LABEL[sel.payment_method ?? "cod"] ?? PAY_LABEL.cod)[lang === "ar" ? 0 : 1]}<Badge className={sel.payment_status === "refunded" ? "bg-[#EDE4F5] text-[#5B2A9D]" : sel.payment_status === "paid" ? "bg-ok-bg text-ok" : "bg-[#FBEFD5] text-[#7A5300]"}>{sel.payment_status === "refunded" ? tr("اترد", "Refunded") : sel.payment_status === "paid" ? tr("اتدفع", "Paid") : tr("لسه", "Unpaid")}</Badge></dd></div>
         <div className="flex justify-between text-lg font-bold"><dt>{tr("الإجمالي", "Total")}</dt><dd className="m-0">{formatPrice(Number(sel.total), lang)}</dd></div>
         {!!Number(sel.refund_amount) && <><div className="flex justify-between text-[#5B2A9D]"><dt>{tr("اترد للعميل", "Refunded")}</dt><dd className="m-0">−{formatPrice(Number(sel.refund_amount), lang)}</dd></div>
         <div className="flex justify-between font-bold"><dt>{tr("الصافي", "Net")}</dt><dd className="m-0">{formatPrice(Number(sel.total) - Number(sel.refund_amount), lang)}</dd></div></>}
@@ -300,7 +300,7 @@ function OrdersInner() {
         <Select pill value={src} onChange={setSrc} label={tr("المنصة", "Platform")} searchable={false} options={[{ value: "", label: tr("كل المنصات", "All platforms") }, ...ORDER_SOURCES.map((x) => ({ value: x, label: SOURCE_NAME[x][lang === "ar" ? 0 : 1], hint: String((orders ?? []).filter((o) => (o.source ?? "website") === x).length) }))]} />
       </FilterBar>
       <Tabs label={tr("فلترة حسب الحالة", "Filter by status")} value={tab} onChange={setTab} items={[{ key: "all" as const, label: tr("الكل", "All"), count: orders?.length ?? 0 }, ...STATUSES.map((s) => ({ key: s, label: statusLabel(s, tr), count: counts[s] ?? 0 }))]} />
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div>
         <Card className="!p-0 overflow-hidden">
           {!orders ? <div className="p-5"><Skeleton /></div> : visible.length === 0 ? (
             <Empty icon={<ClipboardDocumentListIcon className="size-7" />} title={orders.length ? tr("مفيش طلبات بالفلتر ده", "No orders match this filter") : tr("لسه مفيش طلبات", "No orders yet")} text={orders.length ? undefined : tr("أول ما حد يطلب من المتجر، الطلب هيظهر هنا.", "As soon as someone orders, it shows up here.")} />
@@ -324,10 +324,9 @@ function OrdersInner() {
           )}
           <Pager {...paged} onPage={paged.setPage} tr={tr} />
         </Card>
-        <div className="hidden lg:sticky lg:top-[88px] lg:block">{detail}</div>
       </div>
       {mobileDetail && sel && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#F7F6F3] p-4 lg:hidden" role="dialog" aria-modal="true" aria-label={tr(`تفاصيل طلب ${sel.order_number}`, `Order ${sel.order_number} details`)}>{detail}</div>
+        <OrderPopup label={tr(`تفاصيل طلب ${sel.order_number}`, `Order ${sel.order_number} details`)} closeLabel={tr("إغلاق", "Close")} onClose={() => setMobileDetail(false)} blocked={!!(cancel || ret || bill || back || form || resend)}>{detail}</OrderPopup>
       )}
 
       <Confirm open={!!back} onClose={() => setBack(null)} busy={saving} danger={false} title={tr("رجوع حالة الطلب؟", "Move the order back?")} text={tr(`الطلب هيرجع لمرحلة «${back ? stepLabel[back] : ""}».`, `The order will move back to “${back ? stepLabel[back] : ""}”.`)} confirmLabel={tr("رجوع الحالة", "Move back")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={() => { if (back) { setStatus(back); setBack(null); } }} />
@@ -544,4 +543,26 @@ function OrderForm({ state, onClose, onDone }: { state: null | { mode: "new" } |
 
 export default function Orders() {
   return <Suspense><OrdersInner /></Suspense>;
+}
+
+/** Order details as a popup over the list: centred on desktop, full screen on phones. Esc and the backdrop close it, unless another dialog is open on top. */
+function OrderPopup({ label, closeLabel, onClose, blocked, children }: { label: string; closeLabel: string; onClose: () => void; blocked: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const state = useRef({ onClose, blocked });
+  useEffect(() => { state.current = { onClose, blocked }; });
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    ref.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !state.current.blocked) state.current.onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; opener?.focus?.(); };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={label}>
+      <button type="button" tabIndex={-1} aria-label={closeLabel} onClick={() => { if (!state.current.blocked) onClose(); }} className="absolute inset-0 cursor-default bg-[rgba(15,23,29,0.55)]" />
+      <div ref={ref} className="relative w-full overflow-y-auto bg-white sm:max-h-[calc(100dvh-32px)] sm:max-w-[560px] sm:rounded-2xl sm:shadow-[0_24px_60px_rgba(0,0,0,0.25)]">{children}</div>
+    </div>
+  );
 }
