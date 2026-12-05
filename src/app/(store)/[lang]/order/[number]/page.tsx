@@ -5,6 +5,7 @@ import { isLang } from "@/lib/i18n";
 import { Steps } from "@/components/store/CartView";
 import { BTN_P, WRAP } from "@/components/store/kit";
 import { getSetting } from "@/lib/data";
+import { fillMessage } from "@/lib/settings";
 import { waLink } from "@/components/store/Footer";
 
 export const metadata = { robots: { index: false } };
@@ -35,7 +36,7 @@ export default async function OrderDone({ params, searchParams }: PageProps<"/[l
           {method.holder && <span className="text-muted">{t("باسم: ", "Name: ")}{method.holder}</span>}
           <span className="text-sm text-muted">{t(`بعد التحويل، صورة الإيصال مع رقم الطلب ${number} بتتبعت على واتساب.`, `After transferring, send the receipt with order number ${number} on WhatsApp.`)}</span>
 {method.kind === "instapay" && method.link && <a href={method.link} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#5B2A9D] px-5 font-semibold text-white">{t("ادفع على تطبيق InstaPay", "Pay in the InstaPay app")}<ArrowTopRightOnSquareIcon className="size-[18px]" /></a>}
-          {wa && <a href={`${wa}?text=${encodeURIComponent(t(`إيصال تحويل طلب رقم ${number}`, `Transfer receipt for order ${number}`))}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-12 items-center justify-center rounded-full bg-ok px-5 font-semibold text-white">{t("إرسال الإيصال على واتساب", "Send receipt on WhatsApp")}</a>}
+          {wa && <a href={`${wa}?text=${encodeURIComponent(fillMessage(store.messages.receipt[lang], { order: number, store: store.name[lang] }))}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-12 items-center justify-center rounded-full bg-ok px-5 font-semibold text-white">{t("إرسال الإيصال على واتساب", "Send receipt on WhatsApp")}</a>}
         </div>
       )}
       <div className="flex flex-wrap justify-center gap-3">

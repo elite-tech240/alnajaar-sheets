@@ -27,7 +27,12 @@ export type StoreInfo = {
   payments: PaymentMethod[];
   returnDays: number;
   policies: { shipping: L2; returns: L2; privacy: L2 };
+  messages: Messages;
 };
+
+/** WhatsApp message templates. {name}, {order} … are filled in from the order when the message is sent. */
+export type MessageKey = "confirm" | "edited" | "receipt";
+export type Messages = Record<MessageKey, L2>;
 
 export type OfferKind = "free_ship" | "qty" | "amount" | "sitewide";
 export type OfferRule = { id: string; on: boolean; kind: OfferKind; name: L2; percent: number; min: number; starts: string; ends: string };
@@ -102,7 +107,28 @@ export const DEFAULT_STORE: StoreInfo = {
     returns: { ar: "تقدر ترجّع أو تبدّل خلال 14 يوم لو المنتج في تغليفه الأصلي.", en: "Returns and exchanges within 14 days in original packaging." },
     privacy: { ar: "بنستخدم بياناتك عشان نوصّلك الطلب بس.", en: "We only use your details to deliver your order." },
   },
+  messages: {
+    confirm: {
+      ar: "أهلاً {name} 👋\nشكراً لطلبك من {store}! دي تفاصيل طلب رقم #{order}:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
+      en: "Hi {name} 👋\nThank you for ordering from {store}! Here are the details of order #{order}:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
+    },
+    edited: {
+      ar: "أهلاً {name} 👋\nطلبك رقم #{order} من {store} اتعدّل، ودي التفاصيل الجديدة:\n\n{items}\n\n{discount}\nالتوصيل: {shipping}\nالإجمالي: {total} — {payment}\nالعنوان: {address}\n\nلو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
+      en: "Hi {name} 👋\nYour order #{order} from {store} has been updated. Here are the new details:\n\n{items}\n\n{discount}\nDelivery: {shipping}\nTotal: {total} — {payment}\nAddress: {address}\n\nIf everything is correct, reply “OK” to confirm your order 🙏",
+    },
+    receipt: { ar: "إيصال تحويل طلب رقم {order}", en: "Transfer receipt for order {order}" },
+  },
 };
+
+/** Fills {key} placeholders; a line that ends up empty (e.g. no discount) is dropped, and blank lines never double up. */
+export function fillMessage(tpl: string, vars: Record<string, string>) {
+  const out = tpl.split("\n").map((l) => {
+    const keys = [...l.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    const filled = l.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+    return keys.length && keys.every((k) => k in vars && !vars[k]) && !filled.trim() ? null : filled;
+  });
+  return out.filter((l): l is string => l !== null).filter((l, i, a) => l.trim() !== "" || (i > 0 && a[i - 1].trim() !== "")).join("\n").trim();
+}
 
 export const DEFAULT_OFFERS: AutoOffers = {
   rules: [
@@ -133,6 +159,7 @@ export function withDefaults<K extends SettingsKey>(key: K, stored: unknown): (t
     delete v.freeShipOver;
     delete v.bundle;
   }
+  if (key === "store") v.messages = { ...DEFAULT_STORE.messages, ...((stored as { messages?: object }).messages ?? {}) };
   if (key === "store" && !Array.isArray((stored as Record<string, unknown>).payments)) {
     const old = stored as { codOn?: boolean; codMax?: number };
     v.payments = [{ ...DEFAULT_STORE.payments[0], on: old.codOn ?? true, max: old.codMax ?? 10000 }];

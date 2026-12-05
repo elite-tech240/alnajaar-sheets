@@ -8,7 +8,7 @@ import {
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { OrderStatus, Product, Zone } from "@/lib/types";
-import { DEFAULT_STORE, withDefaults, type StoreInfo } from "@/lib/settings";
+import { DEFAULT_STORE, fillMessage, withDefaults, type StoreInfo } from "@/lib/settings";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { Invoice, downloadInvoice, printInvoice, type InvoiceItem, type InvoiceOrder } from "@/components/admin/Invoice";
 import { ORDER_SOURCES, SOURCE_NAME, SourceChip, SourceMark, type OrderSource } from "@/components/admin/OrderSource";
@@ -23,34 +23,25 @@ const RETURN_REASONS: [string, string][] = [["المقاس مش مناسب", "Wr
 const left = (i: { qty: number; returned_qty?: number }) => i.qty - (i.returned_qty ?? 0);
 const REASONS: [string, string][] = [["العميل غيّر رأيه", "Customer changed their mind"], ["مفيش رد على الموبايل", "No answer on the phone"], ["المنتج خلص", "Out of stock"], ["عنوان غلط", "Wrong address"]];
 
-/** WhatsApp confirmation text, in the language the customer ordered in. */
-function confirmText(o: FullOrder, edited: boolean, storeName: string) {
+/** Values for the WhatsApp templates, in the language the customer ordered in. */
+function orderVars(o: FullOrder, storeName: string) {
   const ar = (o.lang ?? "ar") !== "en";
   const money = (n: number) => formatPrice(n, ar ? "ar" : "en");
-  const lines = (o.order_items ?? []).map((i) => `• ${ar ? i.name_ar : i.name_en} (${i.variant_label}) × ${i.qty} — ${money(Number(i.line_total))}`);
-  const pay = (PAY_LABEL[o.payment_method ?? "cod"] ?? PAY_LABEL.cod)[ar ? 0 : 1];
-  const out = ar
-    ? [
-        `أهلاً ${o.customer_name} 👋`,
-        edited ? `طلبك رقم #${o.order_number} من ${storeName} اتعدّل، ودي التفاصيل الجديدة:` : `شكراً لطلبك من ${storeName}! دي تفاصيل طلب رقم #${o.order_number}:`,
-        "", ...lines, "",
-        Number(o.discount) ? `الخصم: −${money(Number(o.discount))}` : "",
-        `التوصيل: ${Number(o.shipping) ? money(Number(o.shipping)) : "مجاني"}`,
-        `الإجمالي: ${money(Number(o.total))} — ${pay}`,
-        `العنوان: ${o.address}، ${o.area}، ${o.governorate}`,
-        "", "لو كل البيانات مظبوطة، الرد بـ «تمام» لتأكيد الطلب 🙏",
-      ]
-    : [
-        `Hi ${o.customer_name} 👋`,
-        edited ? `Your order #${o.order_number} from ${storeName} has been updated. Here are the new details:` : `Thank you for ordering from ${storeName}! Here are the details of order #${o.order_number}:`,
-        "", ...lines, "",
-        Number(o.discount) ? `Discount: −${money(Number(o.discount))}` : "",
-        `Delivery: ${Number(o.shipping) ? money(Number(o.shipping)) : "Free"}`,
-        `Total: ${money(Number(o.total))} — ${pay}`,
-        `Address: ${o.address}, ${o.area}, ${o.governorate}`,
-        "", "If everything is correct, reply “OK” to confirm your order 🙏",
-      ];
-  return out.filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
+  return {
+    name: o.customer_name, order: String(o.order_number), store: storeName,
+    items: (o.order_items ?? []).map((i) => `• ${ar ? i.name_ar : i.name_en} (${i.variant_label}) × ${i.qty} — ${money(Number(i.line_total))}`).join("\n"),
+    discount: Number(o.discount) ? `${ar ? "الخصم" : "Discount"}: −${money(Number(o.discount))}${o.coupon_code ? ` (${o.coupon_code})` : ""}` : "",
+    shipping: Number(o.shipping) ? money(Number(o.shipping)) : ar ? "مجاني" : "Free",
+    total: money(Number(o.total)),
+    payment: (PAY_LABEL[o.payment_method ?? "cod"] ?? PAY_LABEL.cod)[ar ? 0 : 1],
+    address: ar ? `${o.address}، ${o.area}، ${o.governorate}` : `${o.address}, ${o.area}, ${o.governorate}`,
+    phone: o.phone,
+  };
+}
+
+function confirmText(o: FullOrder, edited: boolean, store: StoreInfo) {
+  const l = (o.lang ?? "ar") === "en" ? "en" : "ar";
+  return fillMessage(store.messages[edited ? "edited" : "confirm"][l], orderVars(o, store.name[l]));
 }
 const waUrl = (phone: string, text: string) => `https://wa.me/2${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 
@@ -98,7 +89,6 @@ function OrdersInner() {
   });
   const paged = usePaged(visible, `${tab}|${src}|${q}`);
   const sel = (orders ?? []).find((o) => o.id === selId) ?? paged.slice[0] ?? null;
-  const storeName = store.name.ar;
 
   async function update(patch: Record<string, unknown>, msg: string, id = sel?.id) {
     if (!id) return false;
@@ -118,8 +108,7 @@ function OrdersInner() {
   }
 
   function sendConfirm(o: FullOrder, edited = false) {
-    const name = (o.lang ?? "ar") === "en" ? store.name.en : store.name.ar;
-    window.open(waUrl(o.phone, confirmText(o, edited, name)), "_blank", "noopener");
+    window.open(waUrl(o.phone, confirmText(o, edited, store)), "_blank", "noopener");
     void update({ confirmed_at: new Date().toISOString() }, edited ? tr("اتبعت التأكيد بالتعديل على واتساب", "Updated confirmation sent on WhatsApp") : tr("اتبعت التأكيد على واتساب", "Confirmation sent on WhatsApp"), o.id);
   }
 
@@ -394,7 +383,7 @@ function OrdersInner() {
         <button type="button" onClick={() => setResend(null)} className={btn.secondary}>{tr("بعدين", "Later")}</button>
         <button type="button" onClick={() => { if (resend) sendConfirm(resend, true); setResend(null); }} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-wa px-5 text-sm font-semibold text-white"><ChatBubbleOvalLeftIcon className="size-[18px]" />{tr("إرسال التأكيد على واتساب", "Send confirmation on WhatsApp")}</button>
       </>}>
-        {resend && <pre className="m-0 max-h-60 overflow-y-auto rounded-xl bg-[#E7F5EC] p-3.5 font-sans text-sm leading-relaxed whitespace-pre-wrap">{confirmText(resend, true, (resend.lang ?? "ar") === "en" ? store.name.en : storeName)}</pre>}
+        {resend && <pre className="m-0 max-h-60 overflow-y-auto rounded-xl bg-[#E7F5EC] p-3.5 font-sans text-sm leading-relaxed whitespace-pre-wrap">{confirmText(resend, true, store)}</pre>}
       </Modal>
 
       <OrderForm

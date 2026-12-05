@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowPathIcon, ArrowUturnLeftIcon, BanknotesIcon, BuildingLibraryIcon, DevicePhoneMobileIcon, EyeIcon, EyeSlashIcon, LockClosedIcon, PencilSquareIcon, PlusIcon, ShieldCheckIcon, TrashIcon, TruckIcon, UserPlusIcon,
+  ArrowPathIcon, ArrowUturnLeftIcon, ChatBubbleLeftRightIcon, CheckBadgeIcon, PencilIcon, ReceiptPercentIcon, BanknotesIcon, BuildingLibraryIcon, DevicePhoneMobileIcon, EyeIcon, EyeSlashIcon, LockClosedIcon, PencilSquareIcon, PlusIcon, ShieldCheckIcon, TrashIcon, TruckIcon, UserPlusIcon,
 } from "@heroicons/react/24/outline";
 import { browserClient } from "@/lib/supabase";
 import { formatPrice } from "@/lib/i18n";
 import type { Zone } from "@/lib/types";
-import { DEFAULT_STORE, withDefaults, type L2, type PaymentKind, type PaymentMethod, type StoreInfo } from "@/lib/settings";
+import { DEFAULT_STORE, fillMessage, withDefaults, type MessageKey, type L2, type PaymentKind, type PaymentMethod, type StoreInfo } from "@/lib/settings";
 import { useAdmin, type Role } from "@/components/admin/AdminShell";
 import { Badge, btn, Card, Confirm, Empty, Field, fmtDate, inputCls, isMissingTable, Modal, PageHead, rowProps, SaveBar, SetupNotice, Skeleton, Switch, Tabs, TextInput, uid, useToast } from "@/components/admin/ui";
 
-type Tab = "store" | "delivery" | "payment" | "policies" | "team";
+type Tab = "store" | "delivery" | "payment" | "policies" | "messages" | "team";
 type Member = { user_id: string; role: Role; username: string | null; name: string | null; email: string; created_at: string; last_sign_in_at: string | null };
 type ZoneDraft = { id?: string; name_ar: string; name_en: string; fee: string; free_over: string; is_active: boolean };
 type MemberDraft = { user_id?: string; name: string; username: string; password: string; role: Role };
@@ -221,7 +221,7 @@ export default function Settings() {
     <>
       <PageHead title={tr("الإعدادات", "Settings")} />
       {missing && <SetupNotice tr={tr} />}
-      <Tabs label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, ...(canTeam ? [{ key: "team" as const, label: tr("فريق العمل", "Team") }] : [])]} />
+      <Tabs label={tr("أقسام الإعدادات", "Settings sections")} value={tab} onChange={setTab} items={[{ key: "store", label: tr("بيانات المتجر", "Store details") }, { key: "delivery", label: tr("التوصيل", "Delivery") }, { key: "payment", label: tr("الدفع", "Payment") }, { key: "policies", label: tr("السياسات", "Policies") }, { key: "messages", label: tr("رسائل واتساب", "WhatsApp messages") }, ...(canTeam ? [{ key: "team" as const, label: tr("فريق العمل", "Team") }] : [])]} />
 
       {tab === "store" && (
         <Card className="flex flex-col gap-4">
@@ -331,6 +331,8 @@ export default function Settings() {
         </div>
       )}
 
+      {tab === "messages" && <MessagesTab store={store} lang={lang} tr={tr} onChange={(m) => set("messages", m)} />}
+
       {tab === "team" && canTeam && (
         <Card className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="m-0 text-lg font-bold">{tr("فريق العمل", "Team")}</h2><p className="m-0 text-sm text-muted">{tr("كل عضو بيدخل لوحة التحكم باسم المستخدم والباسورد، وبيشوف الأقسام اللي في صلاحيته بس.", "Each member signs in with a username and password and sees only the sections their role allows.")}</p></div><button type="button" onClick={() => { setErrs({}); setShowPw(true); setMember({ name: "", username: "", password: genPassword(), role: assignable[assignable.length - 1] }); }} className={btn.primary}><UserPlusIcon className="size-[18px]" />{tr("إضافة عضو", "Add member")}</button></div>
@@ -359,7 +361,7 @@ export default function Settings() {
         </Card>
       )}
 
-      {(tab === "store" || tab === "policies") && <SaveBar dirty={dirty} busy={busy} onSave={saveStore} onDiscard={() => { if (saved) setStore({ ...saved }); setErrs({}); }} tr={tr} />}
+      {(tab === "store" || tab === "policies" || tab === "messages") && <SaveBar dirty={dirty} busy={busy} onSave={saveStore} onDiscard={() => { if (saved) setStore({ ...saved }); setErrs({}); }} tr={tr} />}
 
       <Modal open={!!pay} onClose={() => setPay(null)} busy={busy} width={600} title={pay && store.payments.some((m) => m.id === pay.id) ? tr("تعديل طريقة دفع", "Edit payment method") : tr("طريقة دفع جديدة", "New payment method")} footer={<>
         <button type="button" onClick={() => setPay(null)} disabled={busy} className={btn.secondary}>{tr("إلغاء", "Cancel")}</button>
@@ -449,5 +451,75 @@ export default function Settings() {
       <Confirm open={!!delPay} onClose={() => setDelPay(null)} busy={busy} title={tr(`حذف ${delPay?.name.ar ?? ""}؟`, `Delete ${delPay?.name.en ?? ""}?`)} text={tr("طريقة الدفع دي هتختفي من صفحة الدفع. الطلبات القديمة مش هتتأثر.", "This method disappears from checkout. Past orders aren't affected.")} confirmLabel={tr("حذف", "Delete")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={async () => { if (delPay && store && (await savePayments(store.payments.filter((m) => m.id !== delPay.id), tr("طريقة الدفع اتحذفت", "Payment method deleted")))) setDelPay(null); }} />
       <Confirm open={!!delMember} onClose={() => setDelMember(null)} busy={busy} title={tr("إزالة من الفريق؟", "Remove from team?")} text={tr(`الدخول على لوحة التحكم هيتقفل لـ ${delMember?.name ?? delMember?.username ?? ""}.`, `${delMember?.name ?? delMember?.username ?? ""} will no longer be able to sign in to the admin.`)} confirmLabel={tr("إزالة", "Remove")} cancelLabel={tr("إلغاء", "Cancel")} onConfirm={removeMember} />
     </>
+  );
+}
+
+const MSG_VARS: Record<MessageKey, [string, string, string][]> = {
+  confirm: [["name", "اسم العميل", "Customer name"], ["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"], ["items", "المنتجات", "Items"], ["discount", "سطر الخصم", "Discount line"], ["shipping", "التوصيل", "Delivery"], ["total", "الإجمالي", "Total"], ["payment", "طريقة الدفع", "Payment"], ["address", "العنوان", "Address"], ["phone", "الموبايل", "Phone"]],
+  edited: [],
+  receipt: [["order", "رقم الطلب", "Order number"], ["store", "اسم المتجر", "Store name"]],
+};
+MSG_VARS.edited = MSG_VARS.confirm;
+
+const SAMPLE: Record<"ar" | "en", Record<string, string>> = {
+  ar: { name: "منى أحمد", order: "1024", store: "", items: "• طقم مفرش «ليالي» (King · Beige) × 1 — ١٬٨٥٠ ج.م\n• ملاية بالأستك (Queen · White) × 2 — ١٬٣٠٠ ج.م", discount: "الخصم: −٣١٥ ج.م (WELCOME10)", shipping: "مجاني", total: "٢٬٨٣٥ ج.م", payment: "عند الاستلام", address: "١٢ شارع مكرم عبيد، مدينة نصر، القاهرة", phone: "01012345678" },
+  en: { name: "Mona Ahmed", order: "1024", store: "", items: "• “Layali” bedding set (King · Beige) × 1 — EGP 1,850\n• Fitted sheet (Queen · White) × 2 — EGP 1,300", discount: "Discount: −EGP 315 (WELCOME10)", shipping: "Free", total: "EGP 2,835", payment: "Cash on delivery", address: "12 Makram Ebeid St, Nasr City, Cairo", phone: "01012345678" },
+};
+
+/** Edit the WhatsApp templates: pick a message and a language, insert {placeholders} at the cursor, see a live preview with a sample order. */
+function MessagesTab({ store, lang, tr, onChange }: { store: StoreInfo; lang: "ar" | "en"; tr: (a: string, e: string) => string; onChange: (m: StoreInfo["messages"]) => void }) {
+  const [g, setG] = useState<Record<string, "ar" | "en">>({});
+  const refs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const list: [MessageKey, typeof CheckBadgeIcon, string, string][] = [
+    ["confirm", CheckBadgeIcon, tr("تأكيد الطلب", "Order confirmation"), tr("بتتبعت للعميل من زرار «تأكيد على واتساب» في الطلب", "Sent to the customer from “Confirm on WhatsApp” on an order")],
+    ["edited", PencilIcon, tr("تأكيد بعد التعديل", "Confirmation after an edit"), tr("بتتبعت لما الطلب يتعدّل", "Sent when an order has been edited")],
+    ["receipt", ReceiptPercentIcon, tr("إيصال التحويل", "Transfer receipt"), tr("العميل بيبعتها ليكم بعد التحويل من صفحة تأكيد الطلب", "The customer sends this to you after transferring, from the order confirmation page")],
+  ];
+  function insert(k: MessageKey, l: "ar" | "en", v: string) {
+    const el = refs.current[k];
+    const cur = store.messages[k][l];
+    const at = el ? el.selectionStart : cur.length, end = el ? el.selectionEnd : cur.length;
+    const next = cur.slice(0, at) + `{${v}}` + cur.slice(end);
+    onChange({ ...store.messages, [k]: { ...store.messages[k], [l]: next } });
+    requestAnimationFrame(() => { if (el) { el.focus(); const p = at + v.length + 2; el.setSelectionRange(p, p); } });
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="m-0 flex items-start gap-2 rounded-xl bg-soft p-3.5 text-sm text-body"><ChatBubbleLeftRightIcon className="size-5 flex-none" />{tr("الكلام اللي بين { } بيتغيّر لوحده ببيانات الطلب. الرسالة بتتبعت بلغة العميل اللي طلب بيها.", "Words inside { } are replaced with the order's details. Each message goes out in the language the customer ordered in.")}</p>
+      {list.map(([k, Icon, title, hint]) => {
+        const l = g[k] ?? lang;
+        const val = store.messages[k][l];
+        const changed = store.messages[k].ar !== DEFAULT_STORE.messages[k].ar || store.messages[k].en !== DEFAULT_STORE.messages[k].en;
+        const preview = fillMessage(val, { ...SAMPLE[l], store: store.name[l] });
+        return (
+          <Card key={k} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-full bg-soft"><Icon className="size-5" /></span><span className="flex flex-col"><b className="text-[16px]">{title}</b><span className="text-sm text-muted">{hint}</span></span></span>
+              <div role="tablist" aria-label={tr("اللغة", "Language")} className="flex rounded-full bg-soft p-1">
+                {(["ar", "en"] as const).map((x) => <button key={x} type="button" role="tab" aria-selected={l === x} onClick={() => setG({ ...g, [k]: x })} className={`min-h-9 rounded-full px-4 text-sm font-semibold ${l === x ? "bg-white shadow-sm" : "text-muted"}`}>{x === "ar" ? "العربي" : "English"}</button>)}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-2">
+                <label htmlFor={`msg-${k}`} className="text-sm font-semibold">{tr("نص الرسالة", "Message")}</label>
+                <textarea ref={(el) => { refs.current[k] = el; }} id={`msg-${k}`} value={val} onChange={(e) => onChange({ ...store.messages, [k]: { ...store.messages[k], [l]: e.target.value } })} dir={l === "ar" ? "rtl" : "ltr"} rows={k === "receipt" ? 3 : 12} className="w-full resize-y rounded-xl border-[1.5px] border-line bg-[#FCFBF9] px-4 py-3.5 text-[15px] leading-[1.8] text-text focus:border-ink focus:bg-white focus:outline-none" />
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-muted">{tr("إضافة بيانات من الطلب:", "Insert order details:")}</span>
+                  <div className="flex flex-wrap gap-1.5">{MSG_VARS[k].map(([v, ar, en]) => <button key={v} type="button" onClick={() => insert(k, l, v)} className="inline-flex min-h-9 items-center rounded-full border border-line bg-white px-3 text-sm hover:bg-soft">{lang === "ar" ? ar : en}</button>)}</div>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-col gap-2">
+                <span className="text-sm font-semibold">{tr("هتوصل كده (طلب تجريبي)", "How it will look (sample order)")}</span>
+                <div className="flex-1 rounded-xl bg-[#E5DDD5] p-3"><p dir={l === "ar" ? "rtl" : "ltr"} className="m-0 w-fit max-w-full whitespace-pre-wrap rounded-xl rounded-ss-sm bg-[#DCF8C6] px-3.5 py-2.5 text-sm leading-relaxed text-[#111B21] shadow-sm">{preview || tr("الرسالة فاضية", "Empty message")}</p></div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>{!store.messages[k][l === "ar" ? "en" : "ar"].trim() && <span className="font-semibold text-sale">{l === "ar" ? tr("النسخة الإنجليزي فاضية", "English version is empty") : tr("النسخة العربي فاضية", "Arabic version is empty")}</span>}</span>
+              {changed && <button type="button" onClick={() => onChange({ ...store.messages, [k]: DEFAULT_STORE.messages[k] })} className="inline-flex min-h-9 items-center gap-1 font-semibold text-text underline underline-offset-2"><ArrowPathIcon className="size-3.5" />{tr("رجوع للنص الافتراضي", "Restore default")}</button>}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
   );
 }
