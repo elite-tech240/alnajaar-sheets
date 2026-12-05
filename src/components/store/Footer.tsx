@@ -53,12 +53,12 @@ export function Footer({ lang, cats, store }: { lang: Lang; cats: { slug: string
         <div className="border-t border-[#25313B]">
           <div className={`${WRAP} flex flex-wrap justify-between gap-3 py-5 text-[13px]`}>
             <span>© {new Date().getFullYear()} Alnajaar Sheets</span>
-            <span>{t("الدفع عند الاستلام · الكارت والتقسيط قريباً", "Cash on delivery · Cards and instalments coming soon")}</span>
+            <span>Powered by <a href="https://elitetechegy.com" target="_blank" rel="noreferrer" dir="ltr" className="font-semibold text-gold-light hover:text-white">elitetechegy.com</a></span>
           </div>
         </div>
       </footer>
       {wa && (
-        <a href={wa} target="_blank" rel="noreferrer" aria-label={t("خدمة العملاء على واتساب", "Customer service on WhatsApp")} className="fixed bottom-6 start-6 z-30 flex size-14 items-center justify-center rounded-full bg-ok text-white shadow-[0_8px_24px_rgba(0,0,0,0.2)] md:size-[60px]">
+        <a href={wa} target="_blank" rel="noreferrer" aria-label={t("خدمة العملاء على واتساب", "Customer service on WhatsApp")} className="fixed bottom-20 start-6 z-30 flex size-14 items-center justify-center rounded-full bg-ok text-white shadow-[0_8px_24px_rgba(0,0,0,0.2)] md:size-[60px]">
           <ChatBubbleOvalLeftIcon className="size-[26px]" />
         </a>
       )}
