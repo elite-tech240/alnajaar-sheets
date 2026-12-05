@@ -6,7 +6,7 @@ import { AccountView } from "@/components/store/AccountView";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/account">): Promise<Metadata> {
   const { lang } = await params;
-  return { title: lang === "ar" ? "حسابي" : "My account", robots: { index: false } };
+  return { title: lang === "ar" ? "تتبّع الطلب" : "Track your order", robots: { index: false } };
 }
 
 export default async function Account({ params }: PageProps<"/[lang]/account">) {

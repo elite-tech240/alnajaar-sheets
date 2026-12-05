@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  Bars3Icon, ChatBubbleOvalLeftIcon, ChevronDownIcon, HeartIcon, MagnifyingGlassIcon, ShoppingBagIcon, TruckIcon, UserIcon, XMarkIcon,
+  Bars3Icon, ChatBubbleOvalLeftIcon, ChevronDownIcon, HeartIcon, MagnifyingGlassIcon, ShoppingBagIcon, TruckIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
 import type { Lang } from "@/lib/types";
 import { useCart } from "../cart";
@@ -99,7 +99,7 @@ export function Header({ lang, nav, bar, whatsapp }: { lang: Lang; nav: NavItem[
           </Link>
           <div className="flex items-center gap-0.5">
             <Link href={L("/search")} aria-label={t("بحث", "Search")} className={`${ICON_BTN} md:hidden`}><MagnifyingGlassIcon className="size-[22px]" /></Link>
-            <Link href={L("/account")} aria-label={t("حسابي", "My account")} className={`${ICON_BTN} hidden md:flex`}><UserIcon className="size-5" /></Link>
+            <Link href={L("/account?track=1")} aria-label={t("تتبّع الطلب", "Track an order")} title={t("تتبّع الطلب", "Track an order")} className={`${ICON_BTN} hidden md:flex`}><TruckIcon className="size-5" /></Link>
             <Link href={L("/wishlist")} aria-label={t(`المفضلة، ${wish.slugs.length}`, `Wishlist, ${wish.slugs.length}`)} className={`${ICON_BTN} relative hidden md:flex`}>
               <HeartIcon className="size-5" />
               {wish.ready && wish.slugs.length > 0 && <span className="absolute end-1 top-1.5 size-2 rounded-full bg-sale" aria-hidden="true" />}
@@ -198,7 +198,6 @@ export function Header({ lang, nav, bar, whatsapp }: { lang: Lang; nav: NavItem[
               <li><Link href={L("/shop?sale=1")} className="flex min-h-14 items-center px-3 text-base font-semibold text-sale">{t("العروض", "Offers")}</Link></li>
             </ul>
             <div className="mt-auto flex flex-col gap-1 border-t border-line bg-soft px-2 py-3">
-              <Link href={L("/account")} className="flex min-h-12 items-center gap-3 px-3"><UserIcon className="size-5" />{t("حسابي", "My account")}</Link>
               <Link href={L("/wishlist")} className="flex min-h-12 items-center gap-3 px-3"><HeartIcon className="size-5" />{t("المفضلة", "Wishlist")}</Link>
               <Link href={L("/account?track=1")} className="flex min-h-12 items-center gap-3 px-3"><TruckIcon className="size-5" />{t("تتبّع الطلب", "Track an order")}</Link>
               {wa && <a href={wa} target="_blank" rel="noreferrer" className="flex min-h-12 items-center gap-3 px-3"><ChatBubbleOvalLeftIcon className="size-5" />{t("خدمة العملاء على واتساب", "Chat on WhatsApp")}</a>}

@@ -7,7 +7,7 @@ import { CheckIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { Lang, OrderStatus } from "@/lib/types";
 import { formatPrice } from "@/lib/i18n";
 import { browserClient } from "@/lib/supabase";
-import { BTN_P, BTN_S, INPUT, normPhone, PHONE_RE, tr, WRAP } from "./kit";
+import { BTN_S, INPUT, normPhone, PHONE_RE, tr, WRAP } from "./kit";
 
 type Tracked = {
   order_number: number; status: OrderStatus; created_at: string; total: number; shipping: number; discount?: number;
@@ -51,20 +51,9 @@ export function AccountView({ lang }: { lang: Lang }) {
   const [order, setOrder] = useState<Tracked | null>(null);
   const [notFound, setNotFound] = useState(false);
 
-  // login with a one-time code
-  const [lPhone, setLPhone] = useState("");
-  const [lErr, setLErr] = useState("");
-  const [step, setStep] = useState<"phone" | "code" | "in">("phone");
-  const [code, setCode] = useState("");
-  const [lBusy, setLBusy] = useState(false);
-
   useEffect(() => {
     if (sp.get("track")) document.getElementById("tr-num")?.focus();
   }, [sp]);
-
-  useEffect(() => {
-    browserClient().auth.getSession().then(({ data }) => { if (data.session?.user?.phone) setStep("in"); });
-  }, []);
 
   async function track(e: FormEvent) {
     e.preventDefault();
@@ -82,76 +71,16 @@ export function AccountView({ lang }: { lang: Lang }) {
     setOrder(data as Tracked);
   }
 
-  async function sendCode(e: FormEvent) {
-    e.preventDefault();
-    const p = normPhone(lPhone);
-    if (!PHONE_RE.test(p)) return setLErr(t("رقم الموبايل لازم يكون مصري من 11 رقم، يبدأ بـ 01", "Enter an 11-digit Egyptian mobile number starting with 01"));
-    setLErr("");
-    setLBusy(true);
-    const { error } = await browserClient().auth.signInWithOtp({ phone: "+2" + p });
-    setLBusy(false);
-    if (error) return setLErr(t("الدخول برقم الموبايل مش متاح دلوقتي. متابعة الطلب متاحة من الخانة اللي جنبها.", "Signing in by phone isn't available right now. You can track your order in the next box."));
-    setStep("code");
-  }
-  async function verify(e: FormEvent) {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(code)) return setLErr(t("الكود 6 أرقام", "The code is 6 digits"));
-    setLBusy(true);
-    const { error } = await browserClient().auth.verifyOtp({ phone: "+2" + normPhone(lPhone), token: code, type: "sms" });
-    setLBusy(false);
-    if (error) return setLErr(t("الكود مش صحيح أو انتهى. ممكن طلب كود جديد.", "The code is wrong or has expired. Request a new one."));
-    setLErr("");
-    setStep("in");
-  }
-
   const card = "flex flex-col gap-4 rounded-2xl p-5 md:p-7";
   return (
     <div className={`${WRAP} pt-4 md:pt-5`}>
       <nav aria-label={t("مسار الصفحة", "Breadcrumb")} className="text-sm text-muted">
-        <Link href={`/${lang}`} className="underline underline-offset-2">{t("الرئيسية", "Home")}</Link> / <span className="text-text">{t("حسابي", "My account")}</span>
+        <Link href={`/${lang}`} className="underline underline-offset-2">{t("الرئيسية", "Home")}</Link> / <span className="text-text">{t("تتبّع الطلب", "Track an order")}</span>
       </nav>
-      <div className="mt-5 grid grid-cols-1 items-start gap-5 md:grid-cols-2 md:gap-6">
-        <section aria-labelledby="in-h" className={`${card} border border-line`}>
-          {step === "in" ? (
-            <>
-              <h1 id="in-h" className="m-0 text-2xl font-bold md:text-[30px]">{t("أهلاً وسهلاً", "Welcome back")}</h1>
-              <p className="m-0 text-muted">{t("متابعة أي طلب برقمه متاحة من الخانة اللي جنبها.", "You can track any order by its number in the next box.")}</p>
-              <button type="button" onClick={async () => { await browserClient().auth.signOut(); setStep("phone"); }} className={BTN_S}>{t("تسجيل الخروج", "Sign out")}</button>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <h1 id="in-h" className="m-0 text-2xl font-bold md:text-[30px]">{t("الدخول للحساب", "Sign in")}</h1>
-                <p className="m-0 text-muted">{t("برقم موبايلك بس — من غير باسورد. هنبعتلك كود في رسالة.", "Just your mobile number — no password. We'll text you a code.")}</p>
-              </div>
-              {step === "phone" ? (
-                <form onSubmit={sendCode} noValidate className="flex flex-col gap-4">
-                  <label htmlFor="l-phone" className="flex flex-col gap-1.5 text-sm font-semibold">
-                    {t("رقم الموبايل", "Mobile number")}
-                    <input id="l-phone" type="tel" inputMode="numeric" autoComplete="tel" dir="ltr" placeholder="01X XXXX XXXX" value={lPhone} onChange={(e) => { setLPhone(e.target.value); setLErr(""); }} aria-invalid={!!lErr} aria-describedby={lErr ? "l-err" : undefined} className={`${INPUT} rtl:text-right`} />
-                  </label>
-                  {lErr && <p id="l-err" role="alert" className="m-0 text-sm text-sale">{lErr}</p>}
-                  <button type="submit" disabled={lBusy} className={BTN_P}>{lBusy ? t("بنبعت…", "Sending…") : t("إرسال الكود", "Send code")}</button>
-                  <p className="m-0 text-sm text-muted">{t("أول مرة؟ هنعملك حساب تلقائي بنفس الرقم.", "First time? We'll create an account with this number automatically.")}</p>
-                </form>
-              ) : (
-                <form onSubmit={verify} noValidate className="flex flex-col gap-4">
-                  <label htmlFor="l-code" className="flex flex-col gap-1.5 text-sm font-semibold">
-                    {t(`الكود اللي وصلك على ${lPhone}`, `The code sent to ${lPhone}`)}
-                    <input id="l-code" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={6} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setLErr(""); }} aria-invalid={!!lErr} className={`${INPUT} text-center text-xl tracking-[0.5em]`} />
-                  </label>
-                  {lErr && <p role="alert" className="m-0 text-sm text-sale">{lErr}</p>}
-                  <button type="submit" disabled={lBusy} className={BTN_P}>{lBusy ? t("بنتأكد…", "Checking…") : t("دخول", "Sign in")}</button>
-                  <button type="button" onClick={() => { setStep("phone"); setCode(""); }} className="min-h-11 text-sm font-semibold underline underline-offset-2">{t("تغيير الرقم أو طلب كود جديد", "Change number or request a new code")}</button>
-                </form>
-              )}
-            </>
-          )}
-        </section>
-
+      <div className="mx-auto mt-5 max-w-[640px]">
         <section aria-labelledby="tr-h" className={`${card} bg-soft`}>
           <div className="flex flex-col gap-1.5">
-            <h2 id="tr-h" className="m-0 flex items-center gap-2 text-xl font-bold md:text-2xl"><TruckIcon className="size-6" />{t("تتبّع طلب من غير حساب", "Track an order without an account")}</h2>
+            <h1 id="tr-h" className="m-0 flex items-center gap-2 text-2xl font-bold md:text-[30px]"><TruckIcon className="size-7" />{t("تتبّع الطلب", "Track your order")}</h1>
             <p className="m-0 text-muted">{t("رقم الطلب موجود في رسالة التأكيد اللي وصلتك.", "The order number is in your confirmation message.")}</p>
           </div>
           <form onSubmit={track} noValidate className="flex flex-col gap-4">
