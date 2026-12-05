@@ -10,6 +10,7 @@ import { dirOf, isLang, langs } from "@/lib/i18n";
 import { getCategories, getProducts, getSetting } from "@/lib/data";
 import { imageUrl } from "@/lib/supabase";
 import { pick } from "@/lib/types";
+import { Analytics } from "@vercel/analytics/next";
 
 export const revalidate = 60;
 
@@ -56,7 +57,8 @@ export default async function StoreLayout({ children, params }: LayoutProps<"/[l
             <Footer lang={lang} cats={nav.map((n) => ({ slug: n.slug, name: n.name }))} store={store} />
           </StoreProviders>
         </CartProvider>
-      </body>
+      <Analytics />
+        </body>
     </html>
   );
 }
